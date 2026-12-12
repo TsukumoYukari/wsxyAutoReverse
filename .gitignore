@@ -1,0 +1,33 @@
+# Build output
+/build/
+/dist/
+/package/
+/.build/
+
+# Object and library artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.pdb
+*.exp
+
+# Runtime artifacts written next to the framework
+/sanxing_step.txt
+/sx_cmd.txt
+/logs/
+/exports/
+/cache/
+
+# Game data — never redistributed from this repo
+chess_names.csv
+chess_items.csv
+chess_bonds.csv
+chess_char_ids.csv
+char_names.csv
+
+# Local toolchain and editor state
+/.tools/
+.vscode/
+*.user

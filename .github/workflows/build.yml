@@ -1,0 +1,27 @@
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  compile:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Zig
+        uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Fetch ArkFramework SDK
+        shell: pwsh
+        run: git clone --depth 1 https://github.com/wuyu8512/ArkFramework.git sdk
+
+      # Compile-only: linking needs dist\libArkImGui.dll.a, which requires a full
+      # framework build. CI verifies the source compiles against the current SDK.
+      - name: Compile check
+        shell: pwsh
+        run: .\build.ps1 -ArkSdk .\sdk -CompileOnly

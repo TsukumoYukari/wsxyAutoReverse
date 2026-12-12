@@ -1,0 +1,8 @@
+* text=auto eol=lf
+
+*.dll binary
+*.a   binary
+*.lib binary
+
+# Vendored third-party files stay byte-identical.
+third_party/** -text
