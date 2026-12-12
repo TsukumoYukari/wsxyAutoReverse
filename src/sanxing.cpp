@@ -4972,30 +4972,30 @@ void draw(void*, const ArkFrameV1* frame) {
     {
         const LoopStatus loop = loop_status_copy();
         static int loop_max = 999;
-        ImGui::TextUnformatted("A 组循环 — 逻各斯 / 黍 / 都没有就刷新");
         if (ImGui::Button(loop.running && loop.kind == kLoopA ? "A 运行中" : "一键 A组循环",
                           ImVec2(140, 0))) {
             g_loop_request.store(1);
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted("B 组循环 — ①锏 ②薇薇安娜 ③魔王 ④忍冬 ⑤仇白 ⑥薇薇安娜装备 ⑦魔王装备 / 刷新");
+        ImGui::TextUnformatted("A 组循环 — 逻各斯 / 黍 / 都没有就刷新");
         if (ImGui::Button(loop.running && loop.kind == kLoopB ? "B 运行中" : "一键 B组循环",
                           ImVec2(140, 0))) {
             g_loop_request.store(3);
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted("AB 合并 — A 组优先，落空转 B 组，再落空才刷新");
+        ImGui::TextUnformatted("B 组循环 — ①锏 ②薇薇安娜 ③魔王 ④忍冬 ⑤仇白 ⑥薇薇安娜装备 ⑦魔王装备 / 刷新");
         if (ImGui::Button(loop.running && loop.kind == kLoopAB ? "AB 运行中" : "一键 AB组循环",
                           ImVec2(140, 0))) {
             g_loop_request.store(4);
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted("AB+远见 — 同 AB，但远见<150 跳过 B 组");
+        ImGui::TextUnformatted("AB 合并 — A 组优先，落空转 B 组，再落空才刷新");
         if (ImGui::Button(loop.running && loop.kind == kLoopABVisi ? "ABV 运行中" : "一键 ABV循环",
                           ImVec2(140, 0))) {
             g_loop_request.store(5);
         }
         ImGui::SameLine();
+        ImGui::TextUnformatted("AB+远见 — 同 AB，但远见<150 跳过 B 组");
         if (ImGui::Button("停止循环", ImVec2(90, 0))) g_loop_request.store(2);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(110);
@@ -5004,7 +5004,6 @@ void draw(void*, const ArkFrameV1* frame) {
             if (loop_max > 999) loop_max = 999;
             g_loop_max_refresh.store(loop_max);
         }
-        ImGui::SameLine();
         bool allow_sell = g_allow_sell.load();
         if (ImGui::Checkbox("允许卖棋", &allow_sell)) {
             g_allow_sell.store(allow_sell);
@@ -5039,7 +5038,6 @@ void draw(void*, const ArkFrameV1* frame) {
             g_pair_switch_sec.store(switch_sec);
             log("SX: 锏/逻各斯 切换点 -> %d 秒", switch_sec);
         }
-        ImGui::SameLine();
         ImGui::TextColored(loop.running ? ImVec4(0.4f, 1, 0.5f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
                            "%s %s  买=%d 卖=%d 装=%d 刷新=%d/%d  %s%s",
                            loop.running ? "运行中" : "停止",
@@ -5063,112 +5061,117 @@ void draw(void*, const ArkFrameV1* frame) {
 
     // ---- A 组 ----
     ImGui::Separator();
-    ImGui::TextUnformatted("A 组 — 每面商店，最高优先，无金币门槛");
-    button("买 逻各斯", buy_sell_if_elite("chess_char_6_08_a"), "已有精锐就把买到的普通立刻卖掉");
-    ImGui::SameLine();
-    button("查规则", make(Op::Probe, "rule", "chess_char_6_08_a"), "看有没有精锐");
-    ImGui::SameLine();
-    ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_6_08_a"),
-                count_id(state, "chess_char_6_08_b"));
+    if (ImGui::CollapsingHeader("A 组 — 单步（逻各斯 / 黍）")) {
+        ImGui::TextUnformatted("A 组 — 每面商店，最高优先，无金币门槛");
+        button("买 逻各斯", buy_sell_if_elite("chess_char_6_08_a"), "已有精锐就把买到的普通立刻卖掉");
+        ImGui::SameLine();
+        button("查规则", make(Op::Probe, "rule", "chess_char_6_08_a"), "看有没有精锐");
+        ImGui::SameLine();
+        ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_6_08_a"),
+                    count_id(state, "chess_char_6_08_b"));
 
-    button("买 黍", buy_sell_if_elite("chess_char_5_05_a"), "已有精锐就把买到的普通立刻卖掉");
-    ImGui::SameLine();
-    button("查规则", make(Op::Probe, "rule", "chess_char_5_05_a"), "");
-    ImGui::SameLine();
-    ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_5_05_a"),
-                count_id(state, "chess_char_5_05_b"));
+        button("买 黍", buy_sell_if_elite("chess_char_5_05_a"), "已有精锐就把买到的普通立刻卖掉");
+        ImGui::SameLine();
+        button("查规则", make(Op::Probe, "rule", "chess_char_5_05_a"), "");
+        ImGui::SameLine();
+        ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_5_05_a"),
+                    count_id(state, "chess_char_5_05_b"));
+    }
 
     // ---- B 组 ----
     ImGui::Separator();
-    ImGui::Text("B 组 — 资金 > 8 才做（当前 coin=%d）", state.coin);
+    if (ImGui::CollapsingHeader("B 组 — 单步（① .. ⑦）")) {
+        ImGui::Text("B 组 — 资金 > 8 才做（当前 coin=%d）", state.coin);
 
-    button("① 买 锏", buy_sell_if_elite("chess_char_6_14_a"),
-           "已有精锐锏就把买到的普通立刻卖掉");
-    ImGui::SameLine();
-    ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_6_14_a"),
-                count_id(state, "chess_char_6_14_b"));
+        button("① 买 锏", buy_sell_if_elite("chess_char_6_14_a"),
+               "已有精锐锏就把买到的普通立刻卖掉");
+        ImGui::SameLine();
+        ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_6_14_a"),
+                    count_id(state, "chess_char_6_14_b"));
 
-    Cmd viv = make(Op::Buy, "chess_char_5_11_a");
-    viv.limit = 3;
-    button("② 买 薇薇安娜", viv, "持有上限 3");
-    ImGui::SameLine();
-    ImGui::Text("普通=%d 精英=%d", count_id(state, "chess_char_5_11_a"),
-                count_id(state, "chess_char_5_11_b"));
+        Cmd viv = make(Op::Buy, "chess_char_5_11_a");
+        viv.limit = 3;
+        button("② 买 薇薇安娜", viv, "持有上限 3");
+        ImGui::SameLine();
+        ImGui::Text("普通=%d 精英=%d", count_id(state, "chess_char_5_11_a"),
+                    count_id(state, "chess_char_5_11_b"));
 
-    Cmd mo = make(Op::Buy, "chess_char_6_12_a");
-    mo.skip_if_elite = true;
-    button("③ 买 魔王", mo, "已有精锐魔王就不买");
-    ImGui::SameLine();
-    ImGui::Text("普通=%d 精英=%d", count_id(state, "chess_char_6_12_a"),
-                count_id(state, "chess_char_6_12_b"));
+        Cmd mo = make(Op::Buy, "chess_char_6_12_a");
+        mo.skip_if_elite = true;
+        button("③ 买 魔王", mo, "已有精锐魔王就不买");
+        ImGui::SameLine();
+        ImGui::Text("普通=%d 精英=%d", count_id(state, "chess_char_6_12_a"),
+                    count_id(state, "chess_char_6_12_b"));
 
-    button("④ 买 忍冬（买完就卖）", buy_and_sell("chess_char_3_13_a"), "迅捷 < 230 才买；产出层数后立刻卖掉");
-    ImGui::SameLine();
-    button("卖 最新一颗", make(Op::SellNewest), "手动补刀：卖上一次「买」抓到的那颗");
-    ImGui::SameLine();
-    button("⑤ 买 仇白（买完就卖）", buy_and_sell("chess_char_4_23_a"),
-           "灵巧 < 490 才买；和忍冬一样买完立刻卖掉");
+        button("④ 买 忍冬（买完就卖）", buy_and_sell("chess_char_3_13_a"), "迅捷 < 230 才买；产出层数后立刻卖掉");
+        ImGui::SameLine();
+        button("卖 最新一颗", make(Op::SellNewest), "手动补刀：卖上一次「买」抓到的那颗");
+        ImGui::SameLine();
+        button("⑤ 买 仇白（买完就卖）", buy_and_sell("chess_char_4_23_a"),
+               "灵巧 < 490 才买；和忍冬一样买完立刻卖掉");
 
-    button("⑥ 买 缪尔赛思（买完就卖）", buy_and_sell("chess_char_6_19_a"),
-           "产出 3 颗变形同构体，然后立刻卖掉本体");
-    ImGui::SameLine();
-    button("⑥ 买 耶拉（买完就卖）", buy_and_sell("chess_char_3_08_a"),
-           "产出谢拉格不融冰，然后立刻卖掉本体");
-    ImGui::SameLine();
-    button("⑥ 买 不融冰", make(Op::Buy, "chess_item_4_10_e_a"), "装备，直接买不用卖");
-    ImGui::SameLine();
-    button("⑥ 买 变形同构体", make(Op::Buy, "chess_item_6_03_e_a"), "装备，直接买不用卖");
+        button("⑥ 买 缪尔赛思（买完就卖）", buy_and_sell("chess_char_6_19_a"),
+               "产出 3 颗变形同构体，然后立刻卖掉本体");
+        ImGui::SameLine();
+        button("⑥ 买 耶拉（买完就卖）", buy_and_sell("chess_char_3_08_a"),
+               "产出谢拉格不融冰，然后立刻卖掉本体");
+        ImGui::SameLine();
+        button("⑥ 买 不融冰", make(Op::Buy, "chess_item_4_10_e_a"), "装备，直接买不用卖");
+        ImGui::SameLine();
+        button("⑥ 买 变形同构体", make(Op::Buy, "chess_item_6_03_e_a"), "装备，直接买不用卖");
 
-    button("⑥ 装 变形同构体", make(Op::EquipRoutine, "chess_char_5_11_b",
-                                    "chess_item_6_03_e_a,chess_item_6_09_e_b"),
-           "给所有精锐薇薇安娜");
-    ImGui::SameLine();
-    button("⑥ 装 不融冰",
-           make(Op::EquipRoutine, "chess_char_5_11_b",
-                "chess_item_4_10_e_a,chess_item_4_10_e_b,chess_item_5_02_e_b"),
-           "给所有精锐薇薇安娜");
+        button("⑥ 装 变形同构体", make(Op::EquipRoutine, "chess_char_5_11_b",
+                                        "chess_item_6_03_e_a,chess_item_6_09_e_b"),
+               "给所有精锐薇薇安娜");
+        ImGui::SameLine();
+        button("⑥ 装 不融冰",
+               make(Op::EquipRoutine, "chess_char_5_11_b",
+                    "chess_item_4_10_e_a,chess_item_4_10_e_b,chess_item_5_02_e_b"),
+               "给所有精锐薇薇安娜");
 
-    button("⑦ 买 迅捷作战粮", make(Op::Buy, "chess_item_3_04_e_a"), "装备，直接买不用卖；迅捷 >= 230 才买");
-    ImGui::SameLine();
-    button("⑦ 买 卡涅利安（买完就卖）", buy_and_sell("chess_char_3_02_a"),
-           "产出迅捷作战粮，然后立刻卖掉本体");
-    ImGui::SameLine();
-    button("⑦ 装 变形同构体+作战粮 → 魔王",
-           make(Op::EquipRoutine, "chess_char_6_12_b",
-                "chess_item_6_03_e_a,chess_item_6_09_e_b,chess_item_3_04_e_a"),
-           "两颗都装上");
+        button("⑦ 买 迅捷作战粮", make(Op::Buy, "chess_item_3_04_e_a"), "装备，直接买不用卖；迅捷 >= 230 才买");
+        ImGui::SameLine();
+        button("⑦ 买 卡涅利安（买完就卖）", buy_and_sell("chess_char_3_02_a"),
+               "产出迅捷作战粮，然后立刻卖掉本体");
+        ImGui::SameLine();
+        button("⑦ 装 变形同构体+作战粮 → 魔王",
+               make(Op::EquipRoutine, "chess_char_6_12_b",
+                    "chess_item_6_03_e_a,chess_item_6_09_e_b,chess_item_3_04_e_a"),
+               "两颗都装上");
 
-    button("刷新商店", make(Op::Refresh), "ReqShopRefresh()");
-    ImGui::SameLine();
-    button("升商店等级", make(Op::Upgrade), "会花钱，慎点");
+        button("刷新商店", make(Op::Refresh), "ReqShopRefresh()");
+        ImGui::SameLine();
+        button("升商店等级", make(Op::Upgrade), "会花钱，慎点");
+    }
 
     // ---- 手动 ----
     ImGui::Separator();
-    ImGui::TextUnformatted("手动");
-    ImGui::SetNextItemWidth(70);
-    ImGui::InputInt("##x", &manual_x);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(70);
-    ImGui::InputInt("##y", &manual_y);
-    ImGui::SameLine();
-    button("卖坐标", make(Op::SellXy, "", "", manual_x, manual_y), "ReqSellOrDestroy(x,y)");
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(90);
-    ImGui::InputInt("##inst", &manual_inst);
-    ImGui::SameLine();
-    button("卖 instId", make(Op::SellInst, "", "", manual_inst), "先查位置表");
-    ImGui::SameLine();
-    button("清多余普通", make(Op::Sweep),
-           "已有精锐时，把 逻各斯/黍/锏/魔王 的普通版当废牌清掉（一次一颗，可连点）");
+    if (ImGui::CollapsingHeader("手动操作（卖坐标 / 卖 instId / 清多余普通 / 装备）")) {
+        ImGui::SetNextItemWidth(70);
+        ImGui::InputInt("##x", &manual_x);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(70);
+        ImGui::InputInt("##y", &manual_y);
+        ImGui::SameLine();
+        button("卖坐标", make(Op::SellXy, "", "", manual_x, manual_y), "ReqSellOrDestroy(x,y)");
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputInt("##inst", &manual_inst);
+        ImGui::SameLine();
+        button("卖 instId", make(Op::SellInst, "", "", manual_inst), "先查位置表");
+        ImGui::SameLine();
+        button("清多余普通", make(Op::Sweep),
+               "已有精锐时，把 逻各斯/黍/锏/魔王 的普通版当废牌清掉（一次一颗，可连点）");
 
-    ImGui::SetNextItemWidth(90);
-    ImGui::InputInt("##equip", &manual_equip);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(90);
-    ImGui::InputInt("##target", &manual_target);
-    ImGui::SameLine();
-    button("装备", make(Op::Equip, "", "", manual_equip, manual_target, -1),
-           "ReqEquipItem(equip, target, -1)");
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputInt("##equip", &manual_equip);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(90);
+        ImGui::InputInt("##target", &manual_target);
+        ImGui::SameLine();
+        button("装备", make(Op::Equip, "", "", manual_equip, manual_target, -1),
+               "ReqEquipItem(equip, target, -1)");
+    }
 
     // ---- 位置表 ----
     ImGui::Separator();
