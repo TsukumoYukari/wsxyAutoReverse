@@ -5048,16 +5048,17 @@ void draw(void*, const ArkFrameV1* frame) {
 
     // ---- 商店 ----
     ImGui::Separator();
-    ImGui::TextUnformatted("商店");
-    for (const SlotInfo& slot : state.slots) {
-        ImGui::Text("  %d  %-24s %-32s %2d%s", slot.slot, display_name(slot.id).c_str(),
-                    slot.id.c_str(), slot.price, slot.frozen ? " frozen" : "");
-        ImGui::SameLine(600);
-        char label[64];
-        snprintf(label, sizeof(label), "买##s%d", slot.slot);
-        if (ImGui::SmallButton(label)) push(make(Op::Buy, slot.id.c_str()));
+    if (ImGui::CollapsingHeader("商店")) {
+        for (const SlotInfo& slot : state.slots) {
+            ImGui::Text("  %d  %-24s %-32s %2d%s", slot.slot, display_name(slot.id).c_str(),
+                        slot.id.c_str(), slot.price, slot.frozen ? " frozen" : "");
+            ImGui::SameLine(600);
+            char label[64];
+            snprintf(label, sizeof(label), "买##s%d", slot.slot);
+            if (ImGui::SmallButton(label)) push(make(Op::Buy, slot.id.c_str()));
+        }
+        if (state.slots.empty()) ImGui::TextDisabled("商店是空的（可能不在准备阶段）");
     }
-    if (state.slots.empty()) ImGui::TextDisabled("商店是空的（可能不在准备阶段）");
 
     // ---- A 组 ----
     ImGui::Separator();
@@ -5175,48 +5176,53 @@ void draw(void*, const ArkFrameV1* frame) {
 
     // ---- 位置表 ----
     ImGui::Separator();
-    ImGui::TextUnformatted("位置表 — 场上=y*65536+x，备战席=charHandGrids[-packed]");
-    if (ImGui::BeginChild("##pos", ImVec2(0, 150), true)) {
-        for (const PosInfo& entry : state.positions) {
-            int px = 0;
-            int py = 0;
-            const char* how = "?";
-            const bool ok = resolve_pos(state, entry, &px, &py, &how);
-            ImGui::Text("inst=%-5d %-20s packed=%-9d -> %s (%d, %d)", entry.inst,
-                        display_name(entry.id).c_str(), entry.packed, ok ? how : "解不出", px, py);
+    if (ImGui::CollapsingHeader("位置表")) {
+        ImGui::TextUnformatted("位置表 — 场上=y*65536+x，备战席=charHandGrids[-packed]");
+        if (ImGui::BeginChild("##pos", ImVec2(0, 150), true)) {
+            for (const PosInfo& entry : state.positions) {
+                int px = 0;
+                int py = 0;
+                const char* how = "?";
+                const bool ok = resolve_pos(state, entry, &px, &py, &how);
+                ImGui::Text("inst=%-5d %-20s packed=%-9d -> %s (%d, %d)", entry.inst,
+                            display_name(entry.id).c_str(), entry.packed, ok ? how : "解不出", px, py);
+            }
+            if (state.positions.empty()) ImGui::TextDisabled("位置表是空的");
         }
-        if (state.positions.empty()) ImGui::TextDisabled("位置表是空的");
+        ImGui::EndChild();
     }
-    ImGui::EndChild();
 
     // ---- 持有 ----
-    ImGui::TextUnformatted("持有");
-    if (ImGui::BeginChild("##owned", ImVec2(0, 130), true)) {
-        for (const ItemInfo& unit : state.chars) {
-            std::string slots;
-            for (int slot : unit.slots) slots += std::to_string(slot) + " ";
-            ImGui::Text("char  %d  %-22s %s  slots=[%s]", unit.inst,
-                        display_name(unit.id).c_str(), is_char_elite(unit.id) ? "精英" : "    ",
-                        slots.c_str());
+    if (ImGui::CollapsingHeader("持有")) {
+        if (ImGui::BeginChild("##owned", ImVec2(0, 130), true)) {
+            for (const ItemInfo& unit : state.chars) {
+                std::string slots;
+                for (int slot : unit.slots) slots += std::to_string(slot) + " ";
+                ImGui::Text("char  %d  %-22s %s  slots=[%s]", unit.inst,
+                            display_name(unit.id).c_str(), is_char_elite(unit.id) ? "精英" : "    ",
+                            slots.c_str());
+            }
+            for (const ItemInfo& item : state.equips) {
+                ImGui::Text("equip %d  %-22s %s", item.inst, display_name(item.id).c_str(),
+                            is_worn(state, item.inst) ? "已装" : "空闲");
+            }
         }
-        for (const ItemInfo& item : state.equips) {
-            ImGui::Text("equip %d  %-22s %s", item.inst, display_name(item.id).c_str(),
-                        is_worn(state, item.inst) ? "已装" : "空闲");
-        }
+        ImGui::EndChild();
     }
-    ImGui::EndChild();
 
     // ---- 日志 ----
     ImGui::Separator();
-    if (ImGui::BeginChild("##log", ImVec2(0, 170), true)) {
-        std::vector<std::string> lines;
-        {
-            std::lock_guard lock(g_log_mutex);
-            lines.assign(g_log_lines.begin(), g_log_lines.end());
+    if (ImGui::CollapsingHeader("日志")) {
+        if (ImGui::BeginChild("##log", ImVec2(0, 170), true)) {
+            std::vector<std::string> lines;
+            {
+                std::lock_guard lock(g_log_mutex);
+                lines.assign(g_log_lines.begin(), g_log_lines.end());
+            }
+            for (const std::string& line : lines) ImGui::TextUnformatted(line.c_str());
         }
-        for (const std::string& line : lines) ImGui::TextUnformatted(line.c_str());
+        ImGui::EndChild();
     }
-    ImGui::EndChild();
 
     ImGui::End();
 }
