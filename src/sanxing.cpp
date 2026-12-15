@@ -4331,7 +4331,9 @@ bool a_decide(const State& state, bool with_b) {
         for (const auto& item : {std::make_pair("chess_char_6_08_a", "逻各斯"),
                                  std::make_pair("chess_char_5_05_a", "黍")}) {
             log("SX: [DRY] %s 检查 %s (%s) -> %s", tag, item.second, item.first,
-                slot_of(state, item.first) >= 0 ? "在商店里，会买" : "不在商店里");
+                state.visi >= 999
+                    ? "远见已满 999，不买也不卖"
+                    : (slot_of(state, item.first) >= 0 ? "在商店里，会买" : "不在商店里"));
         }
         log("SX: [DRY] %s 奇迹=%d (<328=%s)  身份牌在手=%s  商店=%s", tag, state.mira,
             state.mira >= 0 && state.mira < 328 ? "yes" : "no",
@@ -4364,14 +4366,28 @@ bool a_decide(const State& state, bool with_b) {
         return true;
     }
 
+    // 远见满 999：逻各斯 / 黍 的买卖全停（场上部署照旧）
+    const bool visi_capped = state.visi >= 999;
+    if (visi_capped) {
+        static int s_logged_seq = -1;
+        const bool has_a =
+            slot_of(state, "chess_char_6_08_a") >= 0 || slot_of(state, "chess_char_5_05_a") >= 0;
+        if (has_a && s_logged_seq != state.refresh_seq) {
+            s_logged_seq = state.refresh_seq;
+            log("SX: %s 远见=%d 已满 999 -> A 组不买也不卖 逻各斯 / 黍", tag, state.visi);
+        }
+    }
+
     // 精锐 + 普通各一个就先处理精锐：逻各斯 >40s 才做，黍全时段做
-    if (sell_elite_when_pair(state, "chess_char_6_08_a", true)) return true;
-    if (sell_elite_when_pair(state, "chess_char_5_05_a", false)) return true;
+    if (!visi_capped) {
+        if (sell_elite_when_pair(state, "chess_char_6_08_a", true)) return true;
+        if (sell_elite_when_pair(state, "chess_char_5_05_a", false)) return true;
+    }
 
     if (g_loop.kind == kLoopABVisi && !with_b && g_loop.refreshes % 10 == 0) {
         log("SX: %s 远见=%d < 150，跳过 B 组只跑 A", loop_name(g_loop.kind), state.visi);
     }
-    if (a_try_targets(state)) return true;
+    if (!visi_capped && a_try_targets(state)) return true;
     if (swire_coin_step(state)) return true;
     if (mira_idol_step(state)) return true;
     if (deploy_elites_step(state)) return true;
