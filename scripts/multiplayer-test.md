@@ -16,8 +16,7 @@
 框架根目录放 `sx_cmd.txt`，一次写一个 token。一行发命令：
 
 ```powershell
-Set-Content -Path 'D:\Games\ArkFramework (2)\sx_cmd.txt' -Value 'state' `
-    -Encoding ASCII -NoNewline
+Set-Content -Path '<框架目录>\sx_cmd.txt' -Value 'state' -Encoding ASCII -NoNewline
 ```
 
 | 写什么 | 看什么 |
