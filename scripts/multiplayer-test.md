@@ -5,8 +5,8 @@
 ## 0. 开跑前
 
 ```text
-[ ] plugins\AutoReverse.dll = 751,616 B
-    SHA256 0CB7495BFF3CB0F9BCFFC6CF8FC52A4F734BD8F63A5868151476240B2BBF2617
+[ ] plugins\AutoReverse.dll = 756,224 B  (1.0.0)
+    SHA256 2DEABEF7473AD9D9162D513CDC5EE6B813EB7B21AB24BDC8874618C05D7DCF9D
 [ ] 启动游戏 → 进卫戍协议多人模式 → 进准备阶段（能看到商店）
 [ ] 插件默认：真实执行 OFF、允许卖棋 OFF —— 先别勾
 ```
