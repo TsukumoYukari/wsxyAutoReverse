@@ -4474,11 +4474,15 @@ bool iso_manage_step(const State& state) {
         return true;
     }
 
-    // 空闲超过 1 颗：把多余的临时挂到普通干员身上
+    // 空闲超过 1 颗：把多余的临时挂到干员身上
+    // 逻各斯 / 黍 无论是精锐还是普通都能挂
     if (free_ones.size() > 1) {
         static const char* kBases[] = {"chess_char_6_14_a",   // 普通锏
                                        "chess_char_5_11_a",   // 普通薇薇安娜
-                                       "chess_char_6_08_a"};  // 普通逻各斯
+                                       "chess_char_6_08_a",   // 普通逻各斯
+                                       "chess_char_6_08_b",   // 精锐逻各斯
+                                       "chess_char_5_05_a",   // 黍
+                                       "chess_char_5_05_b"};  // 精锐黍
         const ItemInfo* spare = free_ones.back();
         for (const char* base : kBases) {
             for (const ItemInfo* unit : find_id(state, base)) {
@@ -4718,6 +4722,44 @@ bool b_rules(const State& state) {
                     }
                     if (buy("chess_item_4_10_e_a", false, "补谢拉格不融冰")) return true;
                     if (buy("chess_char_3_08_a", true, "耶拉产谢拉格不融冰")) return true;
+                }
+            }
+        }
+
+        // ⑥b 多余的谢拉格不融冰：挂到 逻各斯 / 黍（无论是否精锐）
+        //   精锐薇薇安娜还缺不融冰时不算多余，留给 ⑥。
+        {
+            bool viv_need_ice = false;
+            for (const ItemInfo* unit : find_id(state, "chess_char_5_11_b")) {
+                if (!unit_has(*unit, kIce)) viv_need_ice = true;
+            }
+            if (!viv_need_ice) {
+                for (const ItemInfo& item : state.equips) {
+                    bool wanted = false;
+                    for (const std::string& id : kIce) {
+                        if (item.id == id) wanted = true;
+                    }
+                    if (!wanted) continue;
+                    if (is_worn(state, item.inst)) continue;
+                    if (!in_equip_hand(state, item.inst)) continue;
+                    static const char* kTgts[] = {"chess_char_6_08_b", "chess_char_6_08_a",
+                                                  "chess_char_5_05_b", "chess_char_5_05_a"};
+                    for (const char* base : kTgts) {
+                        for (const ItemInfo* unit : find_id(state, base)) {
+                            if (unit_has(*unit, kIce)) continue;
+                            if (equip_slot_full(*unit)) continue;
+                            char key[64];
+                            snprintf(key, sizeof(key), "stash %d", item.inst);
+                            if (!equip_repeat_guard(key)) continue;
+                            log("SX: %s ⑥b 多余不融冰 inst=%d 挂到 %s inst=%d",
+                                loop_name(g_loop.kind), item.inst,
+                                display_name(unit->id).c_str(), unit->inst);
+                            send_equip(item.inst, unit->inst, -1);
+                            ++g_loop.equips;
+                            publish_loop("暂存不融冰", "");
+                            return true;
+                        }
+                    }
                 }
             }
         }
