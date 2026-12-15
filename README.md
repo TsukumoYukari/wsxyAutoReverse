@@ -180,6 +180,7 @@ instpos          坐标 -> ChessInst 校验
 enumop           IsOperationValid 真值表（已证明不可用，留档）
 enumvals         读枚举真实 int
 buildable=<inst> 定点测 _CheckChessBuildable
+need             必要干员判定：各盟约种数 + 每个单位 必要/可卖
 legal=<inst>     用 out 判据扫合法落点
 deploy=<inst>    部署（自动选格 / 满编自动对调）
 move=<inst>,<p0>,<p1>
