@@ -5079,6 +5079,16 @@ void poll_flag_commands() {
         log("SX: 真实执行 -> OFF（干跑）");
         return;
     }
+    if (body == "sell_on") {
+        g_allow_sell.store(true);
+        log("SX: 卖棋 -> 允许");
+        return;
+    }
+    if (body == "sell_off") {
+        g_allow_sell.store(false);
+        log("SX: 卖棋 -> 禁止");
+        return;
+    }
     if (body.rfind("legal", 0) == 0) {
         Cmd cmd;
         cmd.op = Op::Probe;

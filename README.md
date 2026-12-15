@@ -190,6 +190,8 @@ track=<inst> / track_off
 sweep            清掉多余普通牌
 time             偏移读时间字段
 live_on / live_off
+sell_on / sell_off  允许 / 禁止真的发卖棋请求（同界面「允许卖棋」）
+coin_equip       把装备栏里所有空闲的盟约之币挂到有空槽的干员
 loop_a / loop_b / loop_ab / loop_abv / loop_stop
 ```
 
