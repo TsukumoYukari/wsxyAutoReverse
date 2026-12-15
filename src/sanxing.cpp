@@ -943,9 +943,21 @@ bool is_worn(const State& state, int equip_inst) {
     return false;
 }
 
+// 装备栏网格里有没有这个装备（能发 ReqEquipItem 的前提）。
+// 三合一把装备退回来时，装备栏满 5 格的话会有一件掉在网格外——
+// 它还在 equips 列表里、也不「已装」，但按坐标找不到，ReqEquipItem 必然失败。
+bool in_equip_hand(const State& state, int equip_inst) {
+    for (const PosInfo& entry : state.positions) {
+        if (entry.inst == equip_inst && entry.type == 1) return true;
+    }
+    return false;
+}
+
 int free_equip(const State& state, const std::string& id) {
     for (const ItemInfo& item : state.equips) {
-        if (item.id == id && !is_worn(state, item.inst)) return item.inst;
+        if (item.id == id && !is_worn(state, item.inst) && in_equip_hand(state, item.inst)) {
+            return item.inst;
+        }
     }
     return -1;
 }
@@ -971,7 +983,9 @@ int free_item_of(const State& state, const std::vector<std::string>& ids) {
             if (item.id == id) wanted = true;
         }
         if (!wanted) continue;
-        if (!is_worn(state, item.inst)) return item.inst;
+        if (is_worn(state, item.inst)) continue;
+        if (!in_equip_hand(state, item.inst)) continue;   // 掉在网格外的不算可用
+        return item.inst;
     }
     return -1;
 }
@@ -4362,7 +4376,9 @@ bool iso_manage_step(const State& state) {
         }
         if (!wanted) continue;
         all.push_back(&item);
-        if (!is_worn(state, item.inst)) free_ones.push_back(&item);
+        if (!is_worn(state, item.inst) && in_equip_hand(state, item.inst)) {
+            free_ones.push_back(&item);
+        }
     }
     const int total = static_cast<int>(all.size());
     if (total == 0) return false;
@@ -4395,7 +4411,7 @@ bool iso_manage_step(const State& state) {
                 if (equip_slot_full(*unit)) continue;
                 if (unit_wears(state, *unit, iso_ids())) continue;
                 char key[64];
-                snprintf(key, sizeof(key), "mimic %d->%d", spare->inst, unit->inst);
+                snprintf(key, sizeof(key), "mimic %d", spare->inst);
                 if (!equip_repeat_guard(key)) continue;
                 log("SX: %s ⑪ 变形同构体空闲 %zu 颗（总 %d），把 inst=%d 临时挂到 %s inst=%d",
                     loop_name(g_loop.kind), free_ones.size(), total, spare->inst,
@@ -4443,7 +4459,7 @@ bool mimic_merge_step(const State& state) {
         const int equip = free_item_of(state, *plan.items);
         if (equip >= 0) {
             char key[64];
-            snprintf(key, sizeof(key), "mimic %d->%d", equip, target->inst);
+            snprintf(key, sizeof(key), "mimic %d", equip);
             if (!equip_repeat_guard(key)) continue;
             log("SX: %s ⑩ %s 装 %s inst=%d -> %s inst=%d（等效第三个同名）",
                 loop_name(g_loop.kind), plan.name,
@@ -4515,7 +4531,9 @@ bool b_rules(const State& state) {
                 if (item.id == id) wanted = true;
             }
             if (!wanted) continue;
-            if (!is_worn(state, item.inst)) return item.inst;
+            if (is_worn(state, item.inst)) continue;
+            if (!in_equip_hand(state, item.inst)) continue;
+            return item.inst;
         }
         return -1;
     };
@@ -4595,7 +4613,7 @@ bool b_rules(const State& state) {
                             if (unit_has(*unit, kIso)) continue;
                             if (equip_slot_full(*unit)) continue;
                             char key[64];
-                            snprintf(key, sizeof(key), "equip %d->%d", equip, unit->inst);
+                            snprintf(key, sizeof(key), "equip %d", equip);
                             if (equip_repeat_guard(key)) {
                                 return equip_to(equip, unit->inst, "变形同构体");
                             }
@@ -4611,7 +4629,7 @@ bool b_rules(const State& state) {
                             if (unit_has(*unit, kIce)) continue;
                             if (equip_slot_full(*unit)) continue;
                             char key[64];
-                            snprintf(key, sizeof(key), "equip %d->%d", equip, unit->inst);
+                            snprintf(key, sizeof(key), "equip %d", equip);
                             if (equip_repeat_guard(key)) {
                                 return equip_to(equip, unit->inst, "谢拉格不融冰");
                             }
@@ -4640,7 +4658,7 @@ bool b_rules(const State& state) {
                         const int equip = free_instance(kIso);
                         if (equip >= 0) {
                             char key[64];
-                            snprintf(key, sizeof(key), "equip %d->%d", equip, mosha->inst);
+                            snprintf(key, sizeof(key), "equip %d", equip);
                             if (equip_repeat_guard(key)) {
                                 return equip_to(equip, mosha->inst, "变形同构体");
                             }
@@ -4662,7 +4680,7 @@ bool b_rules(const State& state) {
                         const int equip = free_instance(kFood);
                         if (equip >= 0) {
                             char key[64];
-                            snprintf(key, sizeof(key), "equip %d->%d", equip, mosha->inst);
+                            snprintf(key, sizeof(key), "equip %d", equip);
                             if (equip_repeat_guard(key)) {
                                 return equip_to(equip, mosha->inst, "迅捷作战粮");
                             }
