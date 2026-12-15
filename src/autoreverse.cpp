@@ -32,6 +32,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <string>
@@ -44,11 +45,12 @@
 #include "ark/plugin.h"
 #include "il2cpp_exports.h"
 #include "il2cpp_runtime.h"
+#include "unity_input.h"
 
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.0.0";
+constexpr const char* kVersion = "1.0.1";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -5351,6 +5353,57 @@ void on_global_update(void* self, void* method) {
     if (index % 60 == 0) log("AR: alive tick=%u", index);
 }
 
+// ---------------------------------------------------------------------------
+// native input adapter
+//
+// 框架的 overlay 只有在某个插件注册了 ArkInputAdapterV1、并且 protected_input()
+// 返回 true 的时候，才不会画那行红字：
+//     NATIVE POLLING INPUT IS NOT PROTECTED
+// 纯净框架 + 只有本插件时没人去注册它，红字必现。所以自己挂一个。
+//
+// ark::UnityInput（框架 plugins\common，随 il2cpp_runtime 一起编进来）用原生钩子
+// 接管 UnityEngine.Input 的轮询：被 ImGui 捕获的按键不会漏到游戏里，松开时补一次
+// 合成 release。IL2CPP 的 Unity 程序集还没就绪时 initialize() 返回 false，按 250ms
+// 重试；游戏版本不匹配会抛异常，这里接住并只打一次日志。
+
+std::unique_ptr<ark::UnityInput> g_input;
+bool g_input_ready = false;
+std::string g_input_error;
+ULONGLONG g_next_input_tick = 0;
+
+void input_set_capture(void* user, bool mouse, bool keyboard) {
+    static_cast<ark::UnityInput*>(user)->set_capture(mouse, keyboard);
+}
+
+bool input_route_message(void* user, std::uint32_t message, std::uintptr_t wparam,
+                         std::intptr_t lparam) {
+    return static_cast<ark::UnityInput*>(user)->route_message(message, wparam, lparam);
+}
+
+bool input_is_protected(void* user) {
+    return static_cast<ark::UnityInput*>(user)->protected_input();
+}
+
+void input_adapter_tick() {
+    if (!g_input || g_input_ready) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_next_input_tick) return;
+    g_next_input_tick = now + 250;
+    try {
+        if (g_input->initialize()) {
+            g_input_ready = true;
+            g_input_error.clear();
+            log("AR: native input adapter ready — overlay input protected");
+        }
+    } catch (const std::exception& error) {
+        if (g_input_error != error.what()) {
+            g_input_error = error.what();
+            log("AR: native input adapter pending: %s", g_input_error.c_str());
+        }
+        g_next_input_tick = now + 1000;
+    }
+}
+
 void install_hook() {
     if (g_hook) return;
     try {
@@ -5381,6 +5434,7 @@ void install_hook() {
 }
 
 void tick(void*, const ArkFrameV1*) {
+    input_adapter_tick();
     if (!g_runtime_ready) {
         const ULONGLONG now = GetTickCount64();
         if (now - g_last_init < kInitRetryMs) return;
@@ -5802,7 +5856,35 @@ ARK_EXPORT bool ark_plugin_initialize(const ArkPluginApiV1* api) {
     if (api->on_draw && !api->on_draw(api->owner, &draw, nullptr)) {
         log("AR: on_draw registration failed");
     }
+    // 输入保护：框架 overlay 靠这个头不发红字（纯净框架里没有别的插件会注册它）
+    if (api->set_input_adapter && !api->test_host) {
+        g_input = std::make_unique<ark::UnityInput>(*api);
+        ArkInputAdapterV1 adapter;
+        adapter.user = g_input.get();
+        adapter.set_capture = input_set_capture;
+        adapter.route_message = input_route_message;
+        adapter.protected_input = input_is_protected;
+        if (api->set_input_adapter(api->owner, &adapter)) {
+            log("AR: input adapter registered");
+        } else {
+            log("AR: input adapter registration rejected");
+            g_input.reset();
+        }
+    }
     return true;
+}
+
+// 循环跑着 / 输入钩子还没排空时不接受热重载（框架要求先停手）。
+ARK_EXPORT bool ark_plugin_can_unload(char* reason, size_t capacity) {
+    const char* why = nullptr;
+    if (g_loop_running.load()) {
+        why = "循环运行中，先点「停止循环」";
+    } else if (g_input && !g_input->can_unload()) {
+        why = "输入钩子还有未释放的按键，稍等再试";
+    }
+    if (!why) return true;
+    if (reason && capacity) snprintf(reason, capacity, "%s", why);
+    return false;
 }
 
 ARK_EXPORT bool ark_plugin_shutdown() {
@@ -5814,6 +5896,14 @@ ARK_EXPORT bool ark_plugin_shutdown() {
     if (g_hook && g_host && g_host->remove_native_hook) {
         g_host->remove_native_hook(g_host->owner, g_hook);
         g_hook = 0;
+    }
+    if (g_input) {
+        g_input->shutdown();
+        if (g_host && g_host->set_input_adapter) {
+            g_host->set_input_adapter(g_host->owner, nullptr);
+        }
+        g_input.reset();
+        g_input_ready = false;
     }
     g_original_update = nullptr;
     g_binding = {};

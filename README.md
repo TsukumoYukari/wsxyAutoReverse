@@ -26,6 +26,8 @@ ReqShopRefresh() / ReqShopUpgrade() 刷新 / 升商店等级
 另外会：
 
 - 用宿主提供的 `create_native_hook` 挂 **4 个原生钩子**，并 detour `GlobalInitializerAndUpdater.Update` 把工作放到游戏线程上跑；
+- 注册**原生输入适配器**（框架的 `ark::UnityInput`）：overlay 打开时被 ImGui 捕获的按键不会漏给游戏，
+  纯净框架里也不会出现 `NATIVE POLLING INPUT IS NOT PROTECTED` 那行红字；
 - 按**固定内存偏移**读取游戏内部结构（见下方「内存读取」）；
 - 在框架根目录写 `ar_step.txt`（崩溃时用于定位卡在哪一句）和读取 `ar_cmd.txt`（文件命令通道）。
 

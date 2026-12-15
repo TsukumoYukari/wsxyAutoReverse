@@ -42,6 +42,9 @@
 ✅ 10. 拟态物质：装给锏后出现精锐锏（16:09→16:10 日志）
 ✅ ABV 远见门控：远见 130 / 145 → 跳过 B 组只跑 A（16:00 日志）
 ✅ 多人模式：整套循环在多人对局里跑完（最后一次实测就是多人）
+✅ 原生输入保护：插件自带 UnityInput 适配器（纯净框架不再出现
+   NATIVE POLLING INPUT IS NOT PROTECTED；日志 AR: native input adapter ready）
+✅ 热重载拦截：循环运行中 / 输入钩子未排空 → ark_plugin_can_unload 返回 false
 ✅ 干员装备槽 = 2 格（按 2 格保守处理是对的）
 ✅ 三选一里的缪尔赛思：同样给变形同构体
 ```
@@ -73,7 +76,6 @@
 ```text
 □ 装备槽满时用 ReqReplaceEquip 替换（当前是跳过）
 □ 事件驱动替代 150 ms 轮询（挂 _OnServerDataChanged），可再压一半延迟
-□ 循环运行中拒绝热重载（ark_plugin_can_unload）
 ```
 
 ## 六、使用前提

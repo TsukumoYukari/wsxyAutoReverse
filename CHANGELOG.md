@@ -1,5 +1,17 @@
 # 变更记录
 
+## 1.0.1 — 2026-12-15
+
+- **补上原生输入保护。** 纯净框架（只装本插件）里，框架 overlay 会一直顶着一行红字
+  `NATIVE POLLING INPUT IS NOT PROTECTED` —— 那个适配器（`ArkInputAdapterV1`）以前是
+  别的插件（Damage Meter / Stronghold Protocol ACT）注册的，没有它们就没人注册。
+  现在本插件自己用框架的 `ark::UnityInput` 挂了一个输入适配器：
+  编入 `plugins\common\unity_input.cpp`，`initialize` 里注册，`tick` 里每 250 ms 重试
+  直到 IL2CPP 的 Unity 输入层就绪，日志打 `AR: native input adapter ready`。
+- 新增 `ark_plugin_can_unload`：循环运行中、或输入钩子还有未释放的按键时拒绝热重载
+  （带原因文案）。`docs/LIMITS.md` 的「未实现」去掉这一条。
+- 日志：`AR: input adapter registered` / `AR: native input adapter ready — overlay input protected`。
+
 ## 1.0.0 — 2026-12-15
 
 首个正式版。相对未发布的 0.2.0：项目更名 + 版本号 0.2.0 → 1.0.0。

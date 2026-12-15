@@ -88,7 +88,8 @@ $CxxFlags = @('-std=c++20', '-DNOMINMAX', '-DUNICODE', '-D_UNICODE', '-DWIN32_LE
 $objects = @()
 $index = 0
 foreach ($source in @((Join-Path $Root 'src\autoreverse.cpp'),
-                      (Join-Path $CommonDir 'il2cpp_runtime.cpp'))) {
+                      (Join-Path $CommonDir 'il2cpp_runtime.cpp'),
+                      (Join-Path $CommonDir 'unity_input.cpp'))) {
     $index++
     $object = Join-Path $ObjDir ("{0}_{1}.o" -f [IO.Path]::GetFileNameWithoutExtension($source), $index)
     Write-Host "Compile $source"
