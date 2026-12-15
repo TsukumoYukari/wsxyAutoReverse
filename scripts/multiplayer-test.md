@@ -5,7 +5,7 @@
 ## 0. 开跑前
 
 ```text
-[ ] plugins\sanxingLab.dll = 751,616 B
+[ ] plugins\AutoReverse.dll = 751,616 B
     SHA256 0CB7495BFF3CB0F9BCFFC6CF8FC52A4F734BD8F63A5868151476240B2BBF2617
 [ ] 启动游戏 → 进卫戍协议多人模式 → 进准备阶段（能看到商店）
 [ ] 插件默认：真实执行 OFF、允许卖棋 OFF —— 先别勾
@@ -13,10 +13,10 @@
 
 ## 1. 只读核对（不动手）
 
-框架根目录放 `sx_cmd.txt`，一次写一个 token。一行发命令：
+框架根目录放 `ar_cmd.txt`，一次写一个 token。一行发命令：
 
 ```powershell
-Set-Content -Path '<框架目录>\sx_cmd.txt' -Value 'state' -Encoding ASCII -NoNewline
+Set-Content -Path '<框架目录>\ar_cmd.txt' -Value 'state' -Encoding ASCII -NoNewline
 ```
 
 | 写什么 | 看什么 |
@@ -50,48 +50,48 @@ Set-Content -Path '<框架目录>\sx_cmd.txt' -Value 'state' -Encoding ASCII -No
 ## 3. 真跑（小步走）
 
 ```text
-1) sx_cmd.txt 写 live_on         （或界面勾「真实执行」）
+1) ar_cmd.txt 写 live_on         （或界面勾「真实执行」）
 2) 界面 max 刷新 = 5 → 按「一键 A组循环」
 3) 看 A 组动作：诗怀雅买 → 卖 → 挂盟约之币，逻各斯 / 黍
-4) sx_cmd.txt 写 loop_stop
-5) sx_cmd.txt 写 sell_on          （打开「允许卖棋」）
-6) sx_cmd.txt 写 loop_ab          （A 组优先，落空转 B 组）
+4) ar_cmd.txt 写 loop_stop
+5) ar_cmd.txt 写 sell_on          （打开「允许卖棋」）
+6) ar_cmd.txt 写 loop_ab          （A 组优先，落空转 B 组）
    出问题马上：loop_stop，再 live_off
 ```
 
 紧急刹车（任一条立刻生效）：
 
 ```text
-sx_cmd.txt 写 loop_stop    → 下一 tick 停循环
-sx_cmd.txt 写 live_off     → 所有动作退化成日志，不再发任何请求
+ar_cmd.txt 写 loop_stop    → 下一 tick 停循环
+ar_cmd.txt 写 live_off     → 所有动作退化成日志，不再发任何请求
 界面上取消「真实执行」勾选 → 同上
-sx_cmd.txt 写 sell_off     → 只禁止卖棋
+ar_cmd.txt 写 sell_off     → 只禁止卖棋
 ```
 
 ## 4. 这局要重点看的新逻辑
 
 ```text
-诗怀雅    SX: A循环 买 诗怀雅 slot=2 price=3 coin=19  (诗怀雅：拿盟约之币，买完就卖)
-          SX: WATCH +equip inst=469 盟约之币 (chess_item_1_03_e_a)
-          SX: [A循环] 卖掉 inst=466 诗怀雅 at (15,7)
-          SX: A循环 装 盟约之币 inst=469 -> X inst=270
+诗怀雅    AR: A循环 买 诗怀雅 slot=2 price=3 coin=19  (诗怀雅：拿盟约之币，买完就卖)
+          AR: WATCH +equip inst=469 盟约之币 (chess_item_1_03_e_a)
+          AR: [A循环] 卖掉 inst=466 诗怀雅 at (15,7)
+          AR: A循环 装 盟约之币 inst=469 -> X inst=270
 
-远见 999  SX: AB循环 远见=999 已满 999 -> A 组不买也不卖 逻各斯 / 黍
+远见 999  AR: AB循环 远见=999 已满 999 -> A 组不买也不卖 逻各斯 / 黍
 
 薇薇安娜  B 组 2. 最多买到界面「薇薇安娜上限」（默认 1 个），有精锐就不买
 
-6b        SX: AB循环 6b 多余不融冰 inst=374 挂到 逻各斯 inst=437
-11.       SX: AB循环 11. 变形同构体空闲 2 颗（总 3），把 inst=400 临时挂到 黍 inst=391
+6b        AR: AB循环 6b 多余不融冰 inst=374 挂到 逻各斯 inst=437
+11.       AR: AB循环 11. 变形同构体空闲 2 颗（总 3），把 inst=400 临时挂到 黍 inst=391
 
-7.        SX: B循环 7. 魔王 inst=383 缺可靠怀表（进阶）1/2
+7.        AR: B循环 7. 魔王 inst=383 缺可靠怀表（进阶）1/2
 ```
 
 ## 5. 收尾
 
-把这一局相关日志给我（最近 300 行 `SanxingLab: SX:` 就够）：
+把这一局相关日志给我（最近 300 行 `AutoReverse: AR:` 就够）：
 
 ```powershell
-Select-String -Path 'logs\ArkFramework.log' -Pattern 'SanxingLab: SX:' -Encoding UTF8 |
+Select-String -Path 'logs\ArkFramework.log' -Pattern 'AutoReverse: AR:' -Encoding UTF8 |
     Select-Object -Last 300 | ForEach-Object { $_.Line }
 ```
 

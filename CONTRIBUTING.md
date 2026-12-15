@@ -32,7 +32,7 @@
 ```text
 × 游戏数据文件（chess_names.csv 等）
 × 构建产物（.build\ / dist\ / *.dll / *.o）
-× 运行日志与本地调试文件（sanxing_step.txt / sx_cmd.txt / logs\）
+× 运行日志与本地调试文件（ar_step.txt / ar_cmd.txt / logs\）
 ```
 
 `.gitignore` 已经覆盖，但提交前还是看一眼 `git status`。

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 ratman4080
 //
-// SanxingLab — 卫戍协议（AutoChess）步进台 + 可选预设循环。
+// AutoReverse — 卫戍协议（AutoChess）步进台 + 可选预设循环。
 //
 // 设计前提：
 //   * 每个子操作 = 一个按钮，点了才动；循环由按钮显式启动，随时可停
@@ -13,7 +13,7 @@
 //   * il2cpp_type_get_name 永不调用；类型名一律走 Runtime::type / klass_name
 //   * 值类型字段不解引用，只通过 get<T> / field_get 读
 //   * 所有托管调用都在 GlobalInitializerAndUpdater.Update 的 detour 里，外面套 try/catch
-//   * 每个危险调用前写一行 step marker 到 sanxing_step.txt，卡住时能看出死在哪一句
+//   * 每个危险调用前写一行 step marker 到 ar_step.txt，卡住时能看出死在哪一句
 //
 // 传参约定（来自 il2cpp_runtime.cpp 的注释，别改）：
 //   runtime_invoke 对引用类型直接从 params 取对象指针，
@@ -47,8 +47,8 @@
 
 namespace {
 
-constexpr const char* kName = "SanxingLab";
-constexpr const char* kVersion = "0.2.0";
+constexpr const char* kName = "AutoReverse";
+constexpr const char* kVersion = "1.0.0";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -89,7 +89,7 @@ void log(const char* format, ...) {
 
 // ---------------------------------------------------------------------------
 // step marker: written before every risky managed call, cleared after.
-// if the game freezes, sanxing_step.txt names the exact call that was running.
+// if the game freezes, ar_step.txt names the exact call that was running.
 
 std::mutex g_step_mutex;
 
@@ -102,7 +102,7 @@ std::string root_path() {
 }
 
 void step_write(const std::string& text) {
-    const std::string path = root_path() + "sanxing_step.txt";
+    const std::string path = root_path() + "ar_step.txt";
     if (path.size() <= 2) return;
     FILE* file = nullptr;
     if (fopen_s(&file, path.c_str(), "wb") != 0 || !file) return;
@@ -293,13 +293,13 @@ void load_meta() {
             g_meta[elite] = Meta{elite, std::string(entry.name) + "·精锐"};
         }
     }
-    log("SX: builtin names %zu ids", g_meta.size());
+    log("AR: builtin names %zu ids", g_meta.size());
 
     // 2) 可选覆盖：框架根目录有 chess_names.csv 就用它（全量表 / 自定义）
     const std::string path = root_path() + "chess_names.csv";
     FILE* file = nullptr;
     if (path.size() <= 2 || fopen_s(&file, path.c_str(), "rb") != 0 || !file) {
-        log("SX: chess_names.csv 不存在，使用内嵌名表（不影响规则判定）");
+        log("AR: chess_names.csv 不存在，使用内嵌名表（不影响规则判定）");
         return;
     }
     std::string data;
@@ -331,7 +331,7 @@ void load_meta() {
             g_elite_ids.insert(fields[7]);
         }
     }
-    log("SX: chess_names.csv loaded: %zu ids, %zu upgrade links", g_meta.size(),
+    log("AR: chess_names.csv loaded: %zu ids, %zu upgrade links", g_meta.size(),
         g_elite_of.size());
 }
 
@@ -414,13 +414,13 @@ bool resolve_binding() {
             g_binding.sell_or_destroy = nullptr;
         }
         g_binding.resolved = true;
-        log("SX: binding ok manager=%s center=%s sell=%s",
+        log("AR: binding ok manager=%s center=%s sell=%s",
             g_runtime.klass_name(g_binding.manager_class).c_str(),
             g_runtime.klass_name(g_binding.center_class).c_str(),
             g_binding.sell_or_destroy ? "yes" : "NO");
         return true;
     } catch (const std::exception& error) {
-        log("SX: binding failed: %s", error.what());
+        log("AR: binding failed: %s", error.what());
         return false;
     }
 }
@@ -809,7 +809,7 @@ int bond_stack(void* player, const char* bond) {
         return g_runtime.unbox<int>(boxed);
     } catch (const std::exception& error) {
         step_idle();
-        log("SX: GetBondStackCount(%s) failed: %s", bond, error.what());
+        log("AR: GetBondStackCount(%s) failed: %s", bond, error.what());
         return -1;
     }
 }
@@ -974,7 +974,7 @@ bool buy_needs_equip_slot(const std::string& id) {
 bool buy_blocked_by_equip_hand(const State& state, const std::string& id, const char* tag) {
     if (!buy_needs_equip_slot(id)) return false;
     if (!equip_hand_full(state)) return false;
-    log("SX: %s 装备栏满 %d/%d —— 跳过买 %s（发了也是被拒，会把循环停掉）", tag,
+    log("AR: %s 装备栏满 %d/%d —— 跳过买 %s（发了也是被拒，会把循环停掉）", tag,
         equip_hand_used(state), equip_hand_capacity(state), display_name(id).c_str());
     return true;
 }
@@ -1224,7 +1224,7 @@ void watch_start(const State& state, const std::string& bought) {
     g_watch.last_change = g_watch.started;
     for (const ItemInfo& unit : state.chars) g_watch.chars_before.insert(unit.inst);
     for (const ItemInfo& item : state.equips) g_watch.equips_before.insert(item.inst);
-    log("SX: WATCH start for %s (chars=%zu equips=%zu)", display_full(bought).c_str(),
+    log("AR: WATCH start for %s (chars=%zu equips=%zu)", display_full(bought).c_str(),
         state.chars.size(), state.equips.size());
 }
 
@@ -1239,7 +1239,7 @@ void watch_update(const State& state) {
         }
         g_watch.new_chars.push_back(unit.inst);
         g_watch.last_change = now;
-        log("SX: WATCH +char inst=%d %s", unit.inst, display_full(unit.id).c_str());
+        log("AR: WATCH +char inst=%d %s", unit.inst, display_full(unit.id).c_str());
     }
     for (const ItemInfo& item : state.equips) {
         if (g_watch.equips_before.count(item.inst)) continue;
@@ -1249,7 +1249,7 @@ void watch_update(const State& state) {
         }
         g_watch.new_equips.push_back(item.inst);
         g_watch.last_change = now;
-        log("SX: WATCH +equip inst=%d %s", item.inst, display_full(item.id).c_str());
+        log("AR: WATCH +equip inst=%d %s", item.inst, display_full(item.id).c_str());
     }
     // settle as soon as we have something and 120 ms passed with no new arrivals.
     // 缪尔赛思那 3 颗变形同构体实测只差 2 ms 到达，120 ms 足够；
@@ -1257,11 +1257,11 @@ void watch_update(const State& state) {
     const bool found_something = !g_watch.new_chars.empty() || !g_watch.new_equips.empty();
     if (found_something && now - g_watch.last_change >= 80) {
         g_watch.active = false;
-        log("SX: WATCH settled chars=%zu equips=%zu", g_watch.new_chars.size(),
+        log("AR: WATCH settled chars=%zu equips=%zu", g_watch.new_chars.size(),
             g_watch.new_equips.size());
     } else if (now - g_watch.started > 5000) {
         g_watch.active = false;
-        log("SX: WATCH settled (timeout) chars=%zu equips=%zu", g_watch.new_chars.size(),
+        log("AR: WATCH settled (timeout) chars=%zu equips=%zu", g_watch.new_chars.size(),
             g_watch.new_equips.size());
     }
 }
@@ -1272,7 +1272,7 @@ void watch_update(const State& state) {
 bool send_buy_special(int slot, bool special) {
     void* manager = live_manager();
     if (!manager) {
-        log("SX: buy %d -> no manager", slot);
+        log("AR: buy %d -> no manager", slot);
         return false;
     }
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
@@ -1284,11 +1284,11 @@ bool send_buy_special(int slot, bool special) {
         stepf("ReqBuyChess(%d,%s)", slot, special ? "true" : "false");
         g_runtime.invoke(method, manager, {&value, &flag});
         step_idle();
-        log("SX: ReqBuyChess(%d, %s) sent", slot, special ? "true" : "false");
+        log("AR: ReqBuyChess(%d, %s) sent", slot, special ? "true" : "false");
         return true;
     } catch (const std::exception& error) {
         step_idle();
-        log("SX: ReqBuyChess(%d) failed: %s", slot, error.what());
+        log("AR: ReqBuyChess(%d) failed: %s", slot, error.what());
         return false;
     }
 }
@@ -1304,11 +1304,11 @@ bool send_refresh() {
         stepf("ReqShopRefresh()");
         g_runtime.invoke(method, manager, {});
         step_idle();
-        log("SX: ReqShopRefresh() sent");
+        log("AR: ReqShopRefresh() sent");
         return true;
     } catch (const std::exception& error) {
         step_idle();
-        log("SX: ReqShopRefresh failed: %s", error.what());
+        log("AR: ReqShopRefresh failed: %s", error.what());
         return false;
     }
 }
@@ -1322,11 +1322,11 @@ bool send_upgrade() {
         stepf("ReqShopUpgrade()");
         g_runtime.invoke(method, manager, {});
         step_idle();
-        log("SX: ReqShopUpgrade() sent");
+        log("AR: ReqShopUpgrade() sent");
         return true;
     } catch (const std::exception& error) {
         step_idle();
-        log("SX: ReqShopUpgrade failed: %s", error.what());
+        log("AR: ReqShopUpgrade failed: %s", error.what());
         return false;
     }
 }
@@ -1337,7 +1337,7 @@ bool send_sell_xy(int x, int y) {
     void* manager = live_manager();
     if (!manager) return false;
     if (!g_binding.sell_or_destroy) {
-        log("SX: ReqSellOrDestroy method not resolved");
+        log("AR: ReqSellOrDestroy method not resolved");
         return false;
     }
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
@@ -1349,11 +1349,11 @@ bool send_sell_xy(int x, int y) {
         stepf("ReqSellOrDestroy(%d,%d)", x, y);
         g_runtime.invoke(g_binding.sell_or_destroy, manager, {&grid});
         step_idle();
-        log("SX: ReqSellOrDestroy(%d,%d) sent", x, y);
+        log("AR: ReqSellOrDestroy(%d,%d) sent", x, y);
         return true;
     } catch (const std::exception& error) {
         step_idle();
-        log("SX: ReqSellOrDestroy(%d,%d) failed: %s", x, y, error.what());
+        log("AR: ReqSellOrDestroy(%d,%d) failed: %s", x, y, error.what());
         return false;
     }
 }
@@ -1371,11 +1371,11 @@ bool send_equip(int equip, int target, int replaced) {
         stepf("ReqEquipItem(%d,%d,%d)", a, b, c);
         g_runtime.invoke(method, manager, {&a, &b, &c});
         step_idle();
-        log("SX: ReqEquipItem(%d,%d,%d) sent", a, b, c);
+        log("AR: ReqEquipItem(%d,%d,%d) sent", a, b, c);
         return true;
     } catch (const std::exception& error) {
         step_idle();
-        log("SX: ReqEquipItem failed: %s", error.what());
+        log("AR: ReqEquipItem failed: %s", error.what());
         return false;
     }
 }
@@ -1384,7 +1384,7 @@ bool send_equip(int equip, int target, int replaced) {
 // 如果刚买的那颗因为三合一变成了精锐，则不卖 —— 规则是卖普通，不卖精锐。
 bool sell_newest_unit(const State& state, const char* tag, bool live) {
     if (g_watch.new_chars.empty()) {
-        log("SX: [%s] 没抓到刚买的单位，跳过卖", tag);
+        log("AR: [%s] 没抓到刚买的单位，跳过卖", tag);
         return false;
     }
     const int inst = g_watch.new_chars.back();
@@ -1396,16 +1396,16 @@ bool sell_newest_unit(const State& state, const char* tag, bool live) {
         }
     }
     if (is_char_elite(id)) {
-        log("SX: [%s] 刚买那颗合成了精锐 (%s)，按规则不卖精锐", tag, display_full(id).c_str());
+        log("AR: [%s] 刚买那颗合成了精锐 (%s)，按规则不卖精锐", tag, display_full(id).c_str());
         return false;
     }
     int x = 0;
     int y = 0;
     if (!pos_of_inst(state, inst, &x, &y)) {
-        log("SX: [%s] inst=%d 没有坐标，请手动卖", tag, inst);
+        log("AR: [%s] inst=%d 没有坐标，请手动卖", tag, inst);
         return false;
     }
-    log("SX: [%s] 卖掉 inst=%d %s at (%d,%d)", tag, inst, display_full(id).c_str(), x, y);
+    log("AR: [%s] 卖掉 inst=%d %s at (%d,%d)", tag, inst, display_full(id).c_str(), x, y);
     if (live) send_sell_xy(x, y);
     return true;
 }
@@ -1449,29 +1449,29 @@ const char* buy_gate(const State& state, const Cmd& cmd) {
 // execution
 
 void dump_owned(const State& state) {
-    log("SX: ---- owned chars (%zu) ----", state.chars.size());
+    log("AR: ---- owned chars (%zu) ----", state.chars.size());
     for (const ItemInfo& unit : state.chars) {
         std::string slots;
         for (int slot : unit.slots) slots += std::to_string(slot) + " ";
-        log("SX:   char inst=%d %s%s slots=[%s]", unit.inst, display_full(unit.id).c_str(),
+        log("AR:   char inst=%d %s%s slots=[%s]", unit.inst, display_full(unit.id).c_str(),
             is_char_elite(unit.id) ? " [精英]" : "", slots.c_str());
     }
-    log("SX: ---- owned equips (%zu) ----", state.equips.size());
+    log("AR: ---- owned equips (%zu) ----", state.equips.size());
     for (const ItemInfo& item : state.equips) {
-        log("SX:   equip inst=%d %s%s", item.inst, display_full(item.id).c_str(),
+        log("AR:   equip inst=%d %s%s", item.inst, display_full(item.id).c_str(),
             is_worn(state, item.inst) ? " [已装]" : " [空闲]");
     }
 }
 
 void dump_positions(const State& state) {
-    log("SX: ---- positions (%zu) from %s  charHand=%zu equipHand=%zu ----", state.positions.size(),
+    log("AR: ---- positions (%zu) from %s  charHand=%zu equipHand=%zu ----", state.positions.size(),
         state.pos_source.c_str(), state.char_hand_grids.size(), state.equip_hand_grids.size());
     for (const PosInfo& entry : state.positions) {
         int px = 0;
         int py = 0;
         const char* how = "?";
         const bool ok = resolve_pos(state, entry, &px, &py, &how);
-        log("SX:   inst=%-5d %-30s packed=%-9d type=%d -> %s (%d, %d)", entry.inst,
+        log("AR:   inst=%-5d %-30s packed=%-9d type=%d -> %s (%d, %d)", entry.inst,
             display_full(entry.id).c_str(), entry.packed, entry.type,
             ok ? how : "解不出", px, py);
     }
@@ -1482,7 +1482,7 @@ void report_elite_rule(const State& state, const std::string& base, int need_nor
     const std::string elite = elite_of(base);
     const int normal = count_id(state, base);
     const int gold = elite.empty() ? 0 : count_id(state, elite);
-    log("SX: [rule] %s  普通(%s)=%d  精锐(%s)=%d  -> %s", display_name(base).c_str(),
+    log("AR: [rule] %s  普通(%s)=%d  精锐(%s)=%d  -> %s", display_name(base).c_str(),
         base.c_str(), normal, elite.empty() ? "?" : elite.c_str(), gold,
         gold >= 1 ? "已有精锐：以后买到的普通立刻卖掉" : "还没有精锐：继续攒到三合一");
 }
@@ -1494,16 +1494,16 @@ bool try_sell_elite(const State& state, const std::string& base, int need_normal
     const std::string elite = elite_of(base);
     report_elite_rule(state, base, need_normal);
     if (elite.empty()) {
-        log("SX: [%s] %s 没有精英版", tag, base.c_str());
+        log("AR: [%s] %s 没有精英版", tag, base.c_str());
         return false;
     }
     const std::vector<const ItemInfo*> golds = find_id(state, elite);
     if (golds.empty()) {
-        log("SX: [%s] 场上没有精英 %s，不卖", tag, display_name(elite).c_str());
+        log("AR: [%s] 场上没有精英 %s，不卖", tag, display_name(elite).c_str());
         return false;
     }
     if (count_id(state, base) < need_normal) {
-        log("SX: [%s] 普通 %s 只有 %d 个，不足 %d，不卖", tag, display_name(base).c_str(),
+        log("AR: [%s] 普通 %s 只有 %d 个，不足 %d，不卖", tag, display_name(base).c_str(),
             count_id(state, base), need_normal);
         return false;
     }
@@ -1517,10 +1517,10 @@ bool try_sell_elite(const State& state, const std::string& base, int need_normal
     int x = 0;
     int y = 0;
     if (!pos_of_inst(state, pick->inst, &x, &y)) {
-        log("SX: [%s] 找不到 inst=%d 的坐标，改用「卖坐标」手动指定", tag, pick->inst);
+        log("AR: [%s] 找不到 inst=%d 的坐标，改用「卖坐标」手动指定", tag, pick->inst);
         return false;
     }
-    log("SX: [%s] 卖精英 inst=%d %s at (%d,%d)", tag, pick->inst,
+    log("AR: [%s] 卖精英 inst=%d %s at (%d,%d)", tag, pick->inst,
         display_full(pick->id).c_str(), x, y);
     if (live) send_sell_xy(x, y);
     return true;
@@ -1572,8 +1572,8 @@ struct PostBuyJob {
 PostBuyJob g_post_buy;
 
 void dump_choice(const State& state, const char* tag) {
-    log("SX: [%s] ---- 三选一状态 ----", tag);
-    log("SX: [%s]   goodsType=%d  choice=%s  slots=%zu  coin=%d  level=%d  free=%d", tag,
+    log("AR: [%s] ---- 三选一状态 ----", tag);
+    log("AR: [%s]   goodsType=%d  choice=%s  slots=%zu  coin=%d  level=%d  free=%d", tag,
         state.goods_type, state.choice ? "yes" : "no", state.slots.size(), state.coin, state.level,
         state.free_refresh);
     for (const SlotInfo& slot : state.slots) {
@@ -1587,7 +1587,7 @@ void dump_choice(const State& state, const char* tag) {
                                                 : (target.mode == 1 ? " [有精锐则卖]" : " [留着]"));
             }
         }
-        log("SX: [%s]   slot=%d %-30s price=%d%s%s  想要=%s", tag, slot.slot,
+        log("AR: [%s]   slot=%d %-30s price=%d%s%s  想要=%s", tag, slot.slot,
             display_full(slot.id).c_str(), slot.price, elite ? " [精英]" : "",
             slot.frozen ? " frozen" : "", in_priority.c_str());
     }
@@ -1596,7 +1596,7 @@ void dump_choice(const State& state, const char* tag) {
 // 选一个并（可选）卖掉。返回是否发出了请求（干跑返回 false）。
 bool do_choice(const State& state, bool live, const char* tag, bool* want_sell_out) {
     if (state.slots.empty()) {
-        log("SX: [%s] goodsType=%d 但格子是空的，可能已经选完了", tag, state.goods_type);
+        log("AR: [%s] goodsType=%d 但格子是空的，可能已经选完了", tag, state.goods_type);
         if (want_sell_out) *want_sell_out = false;
         return false;
     }
@@ -1607,7 +1607,7 @@ bool do_choice(const State& state, bool live, const char* tag, bool* want_sell_o
     const bool iso_full = iso_total(state) >= 7;
     for (const ChoiceTarget& target : kChoiceTargets) {
         if (iso_full && strcmp(target.id, "chess_char_6_19_a") == 0) {
-            log("SX: 三选一 同构体已经有 %d 颗（>=7），跳过缪尔赛思", iso_total(state));
+            log("AR: 三选一 同构体已经有 %d 颗（>=7），跳过缪尔赛思", iso_total(state));
             continue;
         }
         const std::string elite_id = elite_of(target.id);
@@ -1645,12 +1645,12 @@ bool do_choice(const State& state, bool live, const char* tag, bool* want_sell_o
         sell_why = "要留着";
     }
 
-    log("SX: [%s] 三选一：%zu 格里选 slot=%d %s -> %s（%s）", tag, state.slots.size(), pick->slot,
+    log("AR: [%s] 三选一：%zu 格里选 slot=%d %s -> %s（%s）", tag, state.slots.size(), pick->slot,
         display_full(pick->id).c_str(), reason.c_str(), sell_why.c_str());
     if (want_sell_out) *want_sell_out = want_sell;
 
     if (!live) {
-        log("SX: [%s] 干跑，不发送", tag);
+        log("AR: [%s] 干跑，不发送", tag);
         return false;
     }
 
@@ -1680,7 +1680,7 @@ void* struct_ptr(void* boxed) {
 
 void read_grid_list(void* list, const char* label, const char* tag) {
     if (!list) {
-        log("SX: [%s] %s = null", tag, label);
+        log("AR: [%s] %s = null", tag, label);
         return;
     }
     int n = -1;
@@ -1689,10 +1689,10 @@ void read_grid_list(void* list, const char* label, const char* tag) {
     } catch (...) {
     }
     if (n < 0) {
-        log("SX: [%s] %s count 读不出来", tag, label);
+        log("AR: [%s] %s count 读不出来", tag, label);
         return;
     }
-    log("SX: [%s] %s count=%d", tag, label, n);
+    log("AR: [%s] %s count=%d", tag, label, n);
     const int limit = n > 48 ? 48 : n;
     for (int index = 0; index < limit; ++index) {
         void* item = nullptr;
@@ -1707,7 +1707,7 @@ void read_grid_list(void* list, const char* label, const char* tag) {
         int py = 0;
         memcpy(&px, static_cast<const char*>(data), 4);
         memcpy(&py, static_cast<const char*>(data) + 4, 4);
-        log("SX: [%s]   %s[%d] = (%d, %d)", tag, label, index, px, py);
+        log("AR: [%s]   %s[%d] = (%d, %d)", tag, label, index, px, py);
     }
 }
 
@@ -1715,13 +1715,13 @@ void dump_hand_grids(const State& state, const char* tag) {
     (void)state;
     void* manager = live_manager();
     if (!manager) {
-        log("SX: [%s] 没有 manager", tag);
+        log("AR: [%s] 没有 manager", tag);
         return;
     }
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
     void* area = try_field(manager, "mapAreaManager");
     if (!area) {
-        log("SX: [%s] mapAreaManager 为空", tag);
+        log("AR: [%s] mapAreaManager 为空", tag);
         return;
     }
     ark::il2cpp::Runtime::Root area_root(g_runtime, area);
@@ -1735,7 +1735,7 @@ void dump_hand_grids(const State& state, const char* tag) {
             step_idle();
         } catch (const std::exception& error) {
             step_idle();
-            log("SX: [%s] %s 失败: %s", tag, name, error.what());
+            log("AR: [%s] %s 失败: %s", tag, name, error.what());
             continue;
         }
         read_grid_list(list, name, tag);
@@ -1750,7 +1750,7 @@ void probe_can_sell(const State& state, const char* tag) {
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
     void* op = try_field(manager, "playerOpManager");
     if (!op) {
-        log("SX: [%s] playerOpManager 为空", tag);
+        log("AR: [%s] playerOpManager 为空", tag);
         return;
     }
     ark::il2cpp::Runtime::Root op_root(g_runtime, op);
@@ -1759,14 +1759,14 @@ void probe_can_sell(const State& state, const char* tag) {
         method = g_runtime.method(g_runtime.checked_class(op), "CanSellOrDestroy", 1,
                                   {"Torappu.GridPosition"});
     } catch (const std::exception& error) {
-        log("SX: [%s] CanSellOrDestroy 找不到: %s", tag, error.what());
+        log("AR: [%s] CanSellOrDestroy 找不到: %s", tag, error.what());
         return;
     }
     for (const PosInfo& entry : state.positions) {
         int px = 0;
         int py = 0;
         if (!resolve_pos(state, entry, &px, &py, nullptr)) {
-            log("SX: [%s]   inst=%-5d %-22s 解不出坐标", tag, entry.inst,
+            log("AR: [%s]   inst=%-5d %-22s 解不出坐标", tag, entry.inst,
                 display_name(entry.id).c_str());
             continue;
         }
@@ -1782,7 +1782,7 @@ void probe_can_sell(const State& state, const char* tag) {
         } catch (...) {
             step_idle();
         }
-        log("SX: [%s]   inst=%-5d %-22s (%d,%d) canSell=%s", tag, entry.inst,
+        log("AR: [%s]   inst=%-5d %-22s (%d,%d) canSell=%s", tag, entry.inst,
             display_name(entry.id).c_str(), px, py, sellable ? "YES" : "no");
     }
 }
@@ -1806,14 +1806,14 @@ bool cell_occupied(const State& state, int x, int y) {
 void probe_inst_by_pos(const State& state, const char* tag) {
     void* klass = find_in("AutoChessBattleUtil", {"Torappu.Battle.AutoChess"});
     if (!klass) {
-        log("SX: [%s] 找不到 AutoChessBattleUtil", tag);
+        log("AR: [%s] 找不到 AutoChessBattleUtil", tag);
         return;
     }
     void* get_inst = nullptr;
     try {
         get_inst = g_runtime.method(klass, "GetChessInstByPos", 1, {"Torappu.GridPosition"});
     } catch (const std::exception& error) {
-        log("SX: [%s] GetChessInstByPos 找不到: %s", tag, error.what());
+        log("AR: [%s] GetChessInstByPos 找不到: %s", tag, error.what());
         return;
     }
     void* drag_valid = nullptr;
@@ -1821,16 +1821,16 @@ void probe_inst_by_pos(const State& state, const char* tag) {
         drag_valid = g_runtime.method(g_binding.manager_class, "IsDragBeginInstValid", 1,
                                       {"Torappu.Battle.AutoChess.ChessInst"});
     } catch (const std::exception& error) {
-        log("SX: [%s] IsDragBeginInstValid 找不到: %s", tag, error.what());
+        log("AR: [%s] IsDragBeginInstValid 找不到: %s", tag, error.what());
     }
 
-    log("SX: [%s] ---- 坐标 -> ChessInst 解析 (%zu 个位置) ----", tag, state.positions.size());
+    log("AR: [%s] ---- 坐标 -> ChessInst 解析 (%zu 个位置) ----", tag, state.positions.size());
     for (const PosInfo& entry : state.positions) {
         int px = 0;
         int py = 0;
         const char* how = "?";
         if (!resolve_pos(state, entry, &px, &py, &how)) {
-            log("SX: [%s]   inst=%-5d %-20s 解不出坐标", tag, entry.inst,
+            log("AR: [%s]   inst=%-5d %-20s 解不出坐标", tag, entry.inst,
                 display_name(entry.id).c_str());
             continue;
         }
@@ -1845,11 +1845,11 @@ void probe_inst_by_pos(const State& state, const char* tag) {
             step_idle();
         } catch (const std::exception& error) {
             step_idle();
-            log("SX: [%s]   (%d,%d) GetChessInstByPos 抛异常: %s", tag, px, py, error.what());
+            log("AR: [%s]   (%d,%d) GetChessInstByPos 抛异常: %s", tag, px, py, error.what());
             continue;
         }
         if (!readable(inst, sizeof(void*))) {
-            log("SX: [%s]   (%d,%d) -> null（%s，表里记的是 inst=%d）", tag, px, py, how,
+            log("AR: [%s]   (%d,%d) -> null（%s，表里记的是 inst=%d）", tag, px, py, how,
                 entry.inst);
             continue;
         }
@@ -1864,7 +1864,7 @@ void probe_inst_by_pos(const State& state, const char* tag) {
                 step_idle();
             }
         }
-        log("SX: [%s]   (%d,%d) -> inst=%d %s  表里=%d %s  canDrag=%s", tag, px, py, got,
+        log("AR: [%s]   (%d,%d) -> inst=%d %s  表里=%d %s  canDrag=%s", tag, px, py, got,
             display_name(entry.id).c_str(), entry.inst, got == entry.inst ? "OK" : "**不一致**",
             draggable ? "YES" : "no");
     }
@@ -1873,7 +1873,7 @@ void probe_inst_by_pos(const State& state, const char* tag) {
 void probe_operation_enum(const State& state, const char* tag) {
     void* manager = live_manager();
     if (!manager) {
-        log("SX: [%s] 没有 manager", tag);
+        log("AR: [%s] 没有 manager", tag);
         return;
     }
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
@@ -1884,7 +1884,7 @@ void probe_operation_enum(const State& state, const char* tag) {
                                    "System.Int32", "System.Int32", "Torappu.GridPosition",
                                    "Torappu.GridPosition"});
     } catch (const std::exception& error) {
-        log("SX: [%s] IsOperationValid 找不到（5 参）：%s", tag, error.what());
+        log("AR: [%s] IsOperationValid 找不到（5 参）：%s", tag, error.what());
         return;
     }
 
@@ -1896,7 +1896,7 @@ void probe_operation_enum(const State& state, const char* tag) {
         if (entry.packed > 0 && !board) board = &entry;
     }
     if (!bench || !board) {
-        log("SX: [%s] 需要至少一个备战席单位和一个场上单位（bench=%s board=%s）", tag,
+        log("AR: [%s] 需要至少一个备战席单位和一个场上单位（bench=%s board=%s）", tag,
             bench ? "有" : "无", board ? "有" : "无");
         return;
     }
@@ -1920,11 +1920,11 @@ void probe_operation_enum(const State& state, const char* tag) {
         }
     }
     if (ex < 0) {
-        log("SX: [%s] 场上找不到空格，跳过", tag);
+        log("AR: [%s] 场上找不到空格，跳过", tag);
         return;
     }
 
-    log("SX: [%s] 备用单位 inst=%d(%s) @(%d,%d) | 场上单位 inst=%d(%s) @(%d,%d) | 空格 (%d,%d)",
+    log("AR: [%s] 备用单位 inst=%d(%s) @(%d,%d) | 场上单位 inst=%d(%s) @(%d,%d) | 空格 (%d,%d)",
         tag, bench->inst, display_name(bench->id).c_str(), bx, by, board->inst,
         display_name(board->id).c_str(), sx, sy, ex, ey);
 
@@ -1944,7 +1944,7 @@ void probe_operation_enum(const State& state, const char* tag) {
         {"负数对照 起止同格", bench->inst, bench->inst, bx, by, bx, by},
     };
 
-    log("SX: [%s] ---- IsOperationValid 真值表（op 0..6） ----", tag);
+    log("AR: [%s] ---- IsOperationValid 真值表（op 0..6） ----", tag);
     for (int op = 0; op < 7; ++op) {
         std::string row;
         for (const Scenario& sc : scenarios) {
@@ -1967,14 +1967,14 @@ void probe_operation_enum(const State& state, const char* tag) {
             }
             row += ok ? "   YES  " : "    no  ";
         }
-        log("SX: [%s]   op=%d |%s|", tag, op, row.c_str());
+        log("AR: [%s]   op=%d |%s|", tag, op, row.c_str());
     }
     std::string order;
     for (const Scenario& sc : scenarios) {
         order += sc.label;
         order += " | ";
     }
-    log("SX: [%s] 列顺序：%s", tag, order.c_str());
+    log("AR: [%s] 列顺序：%s", tag, order.c_str());
 }
 
 // 直接问运行时枚举字面量的 int 值。比暴力试 IsOperationValid 干净。
@@ -1995,10 +1995,10 @@ void probe_enum_values(const char* tag) {
     for (const EnumSpec& spec : kSpecs) {
         void* klass = find_in(spec.type, {spec.space, "Torappu.Battle.AutoChess"});
         if (!klass) {
-            log("SX: [%s] 找不到枚举 %s", tag, spec.type);
+            log("AR: [%s] 找不到枚举 %s", tag, spec.type);
             continue;
         }
-        log("SX: [%s] ---- %s ----", tag, spec.type);
+        log("AR: [%s] ---- %s ----", tag, spec.type);
         for (int index = 0; index < 8; ++index) {
             const char* member = spec.members[index];
             if (!member) break;
@@ -2009,10 +2009,10 @@ void probe_enum_values(const char* tag) {
                 step_idle();
             } catch (const std::exception& error) {
                 step_idle();
-                log("SX: [%s]   %s -> 抛异常: %s", tag, member, error.what());
+                log("AR: [%s]   %s -> 抛异常: %s", tag, member, error.what());
                 continue;
             }
-            log("SX: [%s]   %s = %d", tag, member, value);
+            log("AR: [%s]   %s = %d", tag, member, value);
         }
     }
 }
@@ -2053,7 +2053,7 @@ bool tap_isop(void* self, int op, int a, int b, unsigned long long from,
     char key[160];
     snprintf(key, sizeof(key), "op=%d a=%d b=%d f=%llx t=%llx", op, a, b, from, to);
     if (g_tap_seen.size() < 80 && g_tap_seen.insert(key).second) {
-        log("SX: TAP IsOperationValid %s", key);
+        log("AR: TAP IsOperationValid %s", key);
     }
     auto fn = reinterpret_cast<IsOpFn>(g_tap_isop.original);
     return fn ? fn(self, op, a, b, from, to, method) : false;
@@ -2066,7 +2066,7 @@ void tap_construct(void* self, void* snapshot, void* method) {
         ++g_construct_count;
         int raw[6] = {0};
         memcpy(raw, snapshot, sizeof(raw));
-        log("SX: TAP 尝试 #%d op=%d(%s) (%d,%d)->(%d,%d) dir=%d(%s)", g_construct_count, raw[0],
+        log("AR: TAP 尝试 #%d op=%d(%s) (%d,%d)->(%d,%d) dir=%d(%s)", g_construct_count, raw[0],
             op_name(raw[0]), raw[1], raw[2], raw[3], raw[4], raw[5], dir_name(raw[5]));
     }
 
@@ -2083,7 +2083,7 @@ bool tap_doop(void* self, void* method) {
         const int player = readable(self, sizeof(void*)) ? try_int(self, "m_playerIndex", -99) : -99;
         void* start = readable(self, sizeof(void*)) ? try_field(self, "m_startInst") : nullptr;
         void* end = readable(self, sizeof(void*)) ? try_field(self, "m_endInst") : nullptr;
-        log("SX: TAP 执行 #%d -> %s  player=%d startInst=%d endInst=%d", g_doop_count,
+        log("AR: TAP 执行 #%d -> %s  player=%d startInst=%d endInst=%d", g_doop_count,
             ok ? "接受" : "拒绝", player, start ? try_int(start, "instId", -1) : -1,
             end ? try_int(end, "instId", -1) : -1);
     }
@@ -2092,7 +2092,7 @@ bool tap_doop(void* self, void* method) {
 
 void tap_movechess(void* self, void* method) {
     if (g_tap_seen.size() < 80 && g_tap_seen.insert("ReqMoveChess()").second) {
-        log("SX: TAP ReqMoveChess()");
+        log("AR: TAP ReqMoveChess()");
     }
     auto fn = reinterpret_cast<MoveFn>(g_tap_movechess.original);
     if (fn) fn(self, method);
@@ -2101,29 +2101,29 @@ void tap_movechess(void* self, void* method) {
 bool install_tap(MoveTap& tap, void* method, void* detour, const char* label) {
     if (tap.installed) return true;
     if (!method) {
-        log("SX: tap %s -> 方法不存在", label);
+        log("AR: tap %s -> 方法不存在", label);
         return false;
     }
     void* target = entry_point(method);
     if (!ark::il2cpp::is_executable(target)) {
-        log("SX: tap %s -> 目标不可执行", label);
+        log("AR: tap %s -> 目标不可执行", label);
         return false;
     }
     void* original = nullptr;
     const std::uint64_t id = g_host->create_native_hook(g_host->owner, target, detour, &original);
     if (!id) {
-        log("SX: tap %s -> create_native_hook 失败", label);
+        log("AR: tap %s -> create_native_hook 失败", label);
         return false;
     }
     if (!g_host->enable_native_hook(g_host->owner, id, true)) {
-        log("SX: tap %s -> enable 失败", label);
+        log("AR: tap %s -> enable 失败", label);
         g_host->remove_native_hook(g_host->owner, id);
         return false;
     }
     tap.hook = id;
     tap.original = original;
     tap.installed = true;
-    log("SX: tap %s 已安装", label);
+    log("AR: tap %s 已安装", label);
     return true;
 }
 
@@ -2133,7 +2133,7 @@ void remove_tap(MoveTap& tap, const char* label) {
         g_host->remove_native_hook(g_host->owner, tap.hook);
     }
     tap = MoveTap{};
-    log("SX: tap %s 已卸载", label);
+    log("AR: tap %s 已卸载", label);
 }
 
 void probe_move_taps(bool on) {
@@ -2145,7 +2145,7 @@ void probe_move_taps(bool on) {
         return;
     }
     g_tap_seen.clear();
-    log("SX: 安装移动 tap —— 装好在游戏里拖一次棋子，日志会抄下真实参数");
+    log("AR: 安装移动 tap —— 装好在游戏里拖一次棋子，日志会抄下真实参数");
 
     // ConstructOperation 一个就够：快照里 op / 起点 / 终点 / 朝向 全在里面。
     // IsOperationValid 是 6 个参数（两个 8 字节值类型走栈），ABI 最脆，单独开。
@@ -2157,7 +2157,7 @@ void probe_move_taps(bool on) {
                                          {"Torappu.Battle.AutoChess.AutoChessOperationSnapshot"});
         }
     } catch (const std::exception& error) {
-        log("SX: ConstructOperation 定位失败: %s", error.what());
+        log("AR: ConstructOperation 定位失败: %s", error.what());
     }
     install_tap(g_tap_construct, construct, reinterpret_cast<void*>(&tap_construct),
                 "ConstructOperation");
@@ -2166,7 +2166,7 @@ void probe_move_taps(bool on) {
     try {
         move = g_runtime.method(g_binding.manager_class, "ReqMoveChess", 0);
     } catch (const std::exception& error) {
-        log("SX: ReqMoveChess 定位失败: %s", error.what());
+        log("AR: ReqMoveChess 定位失败: %s", error.what());
     }
     install_tap(g_tap_movechess, move, reinterpret_cast<void*>(&tap_movechess), "ReqMoveChess");
 
@@ -2175,7 +2175,7 @@ void probe_move_taps(bool on) {
         void* op_class = find_in("AutoChessPlayerOpManager", {"Torappu.Battle.AutoChess"});
         doop = find_method_by_name(op_class, "DoOperation", 0);
     } catch (const std::exception& error) {
-        log("SX: DoOperation 定位失败: %s", error.what());
+        log("AR: DoOperation 定位失败: %s", error.what());
     }
     install_tap(g_tap_doop, doop, reinterpret_cast<void*>(&tap_doop), "DoOperation");
 }
@@ -2188,9 +2188,9 @@ void probe_isop_tap() {
                                  "System.Int32", "System.Int32", "Torappu.GridPosition",
                                  "Torappu.GridPosition"});
     } catch (const std::exception& error) {
-        log("SX: IsOperationValid 定位失败: %s", error.what());
+        log("AR: IsOperationValid 定位失败: %s", error.what());
     }
-    log("SX: 单独安装 IsOperationValid tap（6 参数，ABI 最脆，崩了就重启游戏）");
+    log("AR: 单独安装 IsOperationValid tap（6 参数，ABI 最脆，崩了就重启游戏）");
     install_tap(g_tap_isop, isop, reinterpret_cast<void*>(&tap_isop), "IsOperationValid");
 }
 
@@ -2238,13 +2238,13 @@ void* op_manager_class();
 void probe_legal_moves(const State& state, int want_inst, const char* tag) {
     void* manager = live_manager();
     if (!manager) {
-        log("SX: [%s] 没有 manager", tag);
+        log("AR: [%s] 没有 manager", tag);
         return;
     }
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
     void* op = try_field(manager, "playerOpManager");
     if (!op) {
-        log("SX: [%s] playerOpManager 为空", tag);
+        log("AR: [%s] playerOpManager 为空", tag);
         return;
     }
     ark::il2cpp::Runtime::Root op_root(g_runtime, op);
@@ -2264,20 +2264,20 @@ void probe_legal_moves(const State& state, int want_inst, const char* tag) {
         break;
     }
     if (!target) {
-        log("SX: [%s] 找不到棋子 inst=%d", tag, want_inst);
+        log("AR: [%s] 找不到棋子 inst=%d", tag, want_inst);
         return;
     }
     int cur0 = 0;
     int cur1 = 0;
     if (!resolve_pos(state, *target, &cur0, &cur1, nullptr)) {
-        log("SX: [%s] inst=%d 解不出坐标", tag, target->inst);
+        log("AR: [%s] inst=%d 解不出坐标", tag, target->inst);
         return;
     }
 
     void* util = find_in("AutoChessBattleUtil", {"Torappu.Battle.AutoChess"});
     void* get_inst = util ? find_method_by_name(util, "GetChessInstByPos", 1) : nullptr;
     if (!get_inst) {
-        log("SX: [%s] GetChessInstByPos 找不到", tag);
+        log("AR: [%s] GetChessInstByPos 找不到", tag);
         return;
     }
     struct GridPair {
@@ -2290,26 +2290,26 @@ void probe_legal_moves(const State& state, int want_inst, const char* tag) {
     } catch (...) {
     }
     if (!readable(inst_obj, sizeof(void*))) {
-        log("SX: [%s] 拿不到 ChessInst", tag);
+        log("AR: [%s] 拿不到 ChessInst", tag);
         return;
     }
     void* buildable = find_method_by_name(op_manager_class(), "_CheckChessBuildable", 3);
     if (!buildable) {
-        log("SX: [%s] _CheckChessBuildable 找不到", tag);
+        log("AR: [%s] _CheckChessBuildable 找不到", tag);
         return;
     }
 
-    log("SX: [%s] 棋子 inst=%d %s 当前 (%d,%d)", tag, target->inst,
+    log("AR: [%s] 棋子 inst=%d %s 当前 (%d,%d)", tag, target->inst,
         display_name(target->id).c_str(), cur0, cur1);
-    log("SX: [%s] 判据：out==请求格 才算合法；out 变成 (15,9) 就是非法", tag);
-    log("SX: [%s] 候选来自 state.battle_cells（%zu 格，areaType=%d）", tag,
+    log("AR: [%s] 判据：out==请求格 才算合法；out 变成 (15,9) 就是非法", tag);
+    log("AR: [%s] 候选来自 state.battle_cells（%zu 格，areaType=%d）", tag,
         state.battle_cells.size(), state.battle_area_type);
-    log("SX: [%s] 图例  O=合法  X=有单位  .= 非法  C=当前位置", tag);
+    log("AR: [%s] 图例  O=合法  X=有单位  .= 非法  C=当前位置", tag);
 
     std::string legal_list;
     int legal_count = 0;
     if (state.battle_cells.empty()) {
-        log("SX: [%s] battle_cells 是空的，说明布局没读到", tag);
+        log("AR: [%s] battle_cells 是空的，说明布局没读到", tag);
         return;
     }
     int min0 = 9999;
@@ -2358,9 +2358,9 @@ void probe_legal_moves(const State& state, int want_inst, const char* tag) {
                 line += ".  ";
             }
         }
-        log("SX: [%s] p0=%2d | %s", tag, r0, line.c_str());
+        log("AR: [%s] p0=%2d | %s", tag, r0, line.c_str());
     }
-    log("SX: [%s] 合法落点 %d 个：%s", tag, legal_count, legal_list.c_str());
+    log("AR: [%s] 合法落点 %d 个：%s", tag, legal_count, legal_list.c_str());
 }
 
 // 追踪一颗棋子的移动轨迹：每次换格子就打一行。用来跟人工走位对账。
@@ -2381,7 +2381,7 @@ void track_tick(const State& state) {
         g_track_have = true;
         g_track_last0 = p0;
         g_track_last1 = p1;
-        log("SX: TRACK inst=%d -> (%d,%d)", want, p0, p1);
+        log("AR: TRACK inst=%d -> (%d,%d)", want, p0, p1);
         return;
     }
 }
@@ -2414,29 +2414,29 @@ bool do_move(const State& state, int inst, int to0, int to1, int dir, const char
         }
     }
     if (!src) {
-        log("SX: [%s] 找不到 inst=%d", tag, inst);
+        log("AR: [%s] 找不到 inst=%d", tag, inst);
         return false;
     }
     int s0 = 0;
     int s1 = 0;
     if (!resolve_pos(state, *src, &s0, &s1, nullptr)) {
-        log("SX: [%s] inst=%d 解不出起点坐标", tag, inst);
+        log("AR: [%s] inst=%d 解不出起点坐标", tag, inst);
         return false;
     }
     if (s0 == to0 && s1 == to1) {
-        log("SX: [%s] inst=%d 已经在 (%d,%d)，跳过", tag, inst, s0, s1);
+        log("AR: [%s] inst=%d 已经在 (%d,%d)，跳过", tag, inst, s0, s1);
         return false;
     }
 
     void* manager = live_manager();
     if (!manager) {
-        log("SX: [%s] 没有 manager", tag);
+        log("AR: [%s] 没有 manager", tag);
         return false;
     }
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
     void* op = try_field(manager, "playerOpManager");
     if (!op) {
-        log("SX: [%s] playerOpManager 为空", tag);
+        log("AR: [%s] playerOpManager 为空", tag);
         return false;
     }
     ark::il2cpp::Runtime::Root op_root(g_runtime, op);
@@ -2450,7 +2450,7 @@ bool do_move(const State& state, int inst, int to0, int to1, int dir, const char
         req_move = nullptr;
     }
     if (!construct || !doop) {
-        log("SX: [%s] 缺方法 construct=%p doop=%p", tag, construct, doop);
+        log("AR: [%s] 缺方法 construct=%p doop=%p", tag, construct, doop);
         return false;
     }
 
@@ -2463,7 +2463,7 @@ bool do_move(const State& state, int inst, int to0, int to1, int dir, const char
         int dir;
     } snap{0, s0, s1, to0, to1, dir};
 
-    log("SX: [%s] MOVE inst=%d (%d,%d) -> (%d,%d) dir=%d(%s)", tag, inst, s0, s1, to0, to1, dir,
+    log("AR: [%s] MOVE inst=%d (%d,%d) -> (%d,%d) dir=%d(%s)", tag, inst, s0, s1, to0, to1, dir,
         dir_name(dir));
     bool ok = false;
     try {
@@ -2479,7 +2479,7 @@ bool do_move(const State& state, int inst, int to0, int to1, int dir, const char
         const int start_id = start_inst_obj ? try_int(start_inst_obj, "instId", -1) : -1;
         const int end_id = end_inst_obj ? try_int(end_inst_obj, "instId", -1) : -1;
         void* in_snap = try_field(op, "m_snapshot");
-        log("SX: [%s]   构造后 player=%d actived=%s startInst=%d(要%d) endInst=%d snap=%p", tag,
+        log("AR: [%s]   构造后 player=%d actived=%s startInst=%d(要%d) endInst=%d snap=%p", tag,
             player, activated ? "yes" : "NO", start_id, inst, end_id, in_snap);
 
         bool valid = false;
@@ -2494,13 +2494,13 @@ bool do_move(const State& state, int inst, int to0, int to1, int dir, const char
                 step_idle();
             }
         }
-        log("SX: [%s]   _CheckOperationValid = %s", tag, valid ? "true" : "false");
+        log("AR: [%s]   _CheckOperationValid = %s", tag, valid ? "true" : "false");
 
         if (req_move) {
             stepf("ReqMoveChess()");
             g_runtime.invoke(req_move, manager, {});
         } else {
-            log("SX: [%s]   ReqMoveChess 未解析到，跳过", tag);
+            log("AR: [%s]   ReqMoveChess 未解析到，跳过", tag);
         }
         stepf("DoOperation()");
         void* result = g_runtime.invoke(doop, op);
@@ -2508,10 +2508,10 @@ bool do_move(const State& state, int inst, int to0, int to1, int dir, const char
         ok = g_runtime.unbox<bool>(result);
     } catch (const std::exception& error) {
         step_idle();
-        log("SX: [%s] 移动抛异常: %s", tag, error.what());
+        log("AR: [%s] 移动抛异常: %s", tag, error.what());
         return false;
     }
-    log("SX: [%s] DoOperation -> %s", tag, ok ? "接受" : "拒绝");
+    log("AR: [%s] DoOperation -> %s", tag, ok ? "接受" : "拒绝");
     return ok;
 }
 
@@ -2558,7 +2558,7 @@ bool pick_place_cell(const State& state, int inst, int mode, int* out0, int* out
     void* get_inst = util ? find_method_by_name(util, "GetChessInstByPos", 1) : nullptr;
     void* buildable = find_method_by_name(op_manager_class(), "_CheckChessBuildable", 3);
     if (!get_inst || !buildable) {
-        log("SX: pick_place_cell 缺方法 get_inst=%p buildable=%p", get_inst, buildable);
+        log("AR: pick_place_cell 缺方法 get_inst=%p buildable=%p", get_inst, buildable);
         return false;
     }
     struct GridPair {
@@ -2571,7 +2571,7 @@ bool pick_place_cell(const State& state, int inst, int mode, int* out0, int* out
     } catch (...) {
     }
     if (!readable(inst_obj, sizeof(void*))) {
-        log("SX: pick_place_cell 拿不到 ChessInst（inst=%d 在 (%d,%d)）", inst, cur0, cur1);
+        log("AR: pick_place_cell 拿不到 ChessInst（inst=%d 在 (%d,%d)）", inst, cur0, cur1);
         return false;
     }
 
@@ -2632,7 +2632,7 @@ bool try_deploy(const State& state, int inst, const char* tag) {
     int cur0 = 0;
     int cur1 = 0;
     if (!pos_of_inst(state, inst, &cur0, &cur1)) {
-        log("SX: [%s] 找不到 inst=%d", tag, inst);
+        log("AR: [%s] 找不到 inst=%d", tag, inst);
         return false;
     }
     if (on_field(state, cur0, cur1)) return false;   // 已经在场上
@@ -2658,17 +2658,17 @@ bool try_deploy(const State& state, int inst, const char* tag) {
     int victim = -1;
     const int mode = full ? 2 : 1;
     if (!pick_place_cell(state, inst, mode, &target0, &target1, &victim)) {
-        log("SX: [%s] %s 放不上去：场上 %d/%d，候选 %zu 格没有可用的%s", tag,
+        log("AR: [%s] %s 放不上去：场上 %d/%d，候选 %zu 格没有可用的%s", tag,
             display_full(id_of_inst(state, inst)).c_str(), field_count, kDeployCap,
             state.battle_cells.size(), full ? "（保留单位都不能换）" : "");
         return false;
     }
     if (victim >= 0) {
-        log("SX: [%s] 对调：%s 换下场上 inst=%d(%s)，站到 (%d,%d)", tag,
+        log("AR: [%s] 对调：%s 换下场上 inst=%d(%s)，站到 (%d,%d)", tag,
             display_full(id_of_inst(state, inst)).c_str(), victim,
             display_name(id_of_inst(state, victim)).c_str(), target0, target1);
     } else {
-        log("SX: [%s] 上场：%s 放到 (%d,%d)（场上 %d/%d）", tag,
+        log("AR: [%s] 上场：%s 放到 (%d,%d)（场上 %d/%d）", tag,
             display_full(id_of_inst(state, inst)).c_str(), target0, target1, field_count,
             kDeployCap);
     }
@@ -2818,18 +2818,18 @@ bool bench_relief_step(const State& state) {
             break;
         }
         if (!victim) {
-            log("SX: 备战席满，场上 %d/%d 也满 —— 没有可卖的多余干员", field_count, kDeployCap);
+            log("AR: 备战席满，场上 %d/%d 也满 —— 没有可卖的多余干员", field_count, kDeployCap);
             return false;
         }
         if (!g_allow_sell.load()) {
-            log("SX: 备战席满，需要卖 %s 腾位，但「允许卖棋」没开",
+            log("AR: 备战席满，需要卖 %s 腾位，但「允许卖棋」没开",
                 display_name(victim->id).c_str());
             return false;
         }
         int x = 0;
         int y = 0;
         if (!resolve_pos(state, *victim, &x, &y, nullptr)) return false;
-        log("SX: 备战席满，场上 %d/%d 也满 —— 卖掉不必要 %s (inst=%d) at (%d,%d) 腾位",
+        log("AR: 备战席满，场上 %d/%d 也满 —— 卖掉不必要 %s (inst=%d) at (%d,%d) 腾位",
             field_count, kDeployCap, display_name(victim->id).c_str(), victim->inst, x, y);
         if (send_sell_xy(x, y)) {
             g_bench_relief_ms = now;
@@ -2861,7 +2861,7 @@ bool bench_relief_step(const State& state) {
     }
     if (!pick) return false;
 
-    log("SX: 备战席满，场上 %d/%d —— 把 %s (inst=%d) 放上场腾位", field_count, kDeployCap,
+    log("AR: 备战席满，场上 %d/%d —— 把 %s (inst=%d) 放上场腾位", field_count, kDeployCap,
         display_name(pick->id).c_str(), pick->inst);
     if (try_deploy(state, pick->inst, "腾位")) {
         g_bench_relief_ms = now;
@@ -2926,9 +2926,9 @@ struct MoveSweep {
 MoveSweep g_sweep;
 
 void move_sweep_finish(const char* reason) {
-    log("SX: == 移动扫描结束 (%s) 接受=%d 拒绝=%d ==", reason, g_sweep.accepted, g_sweep.rejected);
-    log("SX: 可放 %d 格：%s", g_sweep.accepted, g_sweep.ok_list.c_str());
-    if (g_sweep.rejected) log("SX: 被拒 %d 格：%s", g_sweep.rejected, g_sweep.bad_list.c_str());
+    log("AR: == 移动扫描结束 (%s) 接受=%d 拒绝=%d ==", reason, g_sweep.accepted, g_sweep.rejected);
+    log("AR: 可放 %d 格：%s", g_sweep.accepted, g_sweep.ok_list.c_str());
+    if (g_sweep.rejected) log("AR: 被拒 %d 格：%s", g_sweep.rejected, g_sweep.bad_list.c_str());
     g_sweep = MoveSweep{};
 }
 
@@ -2978,7 +2978,7 @@ void move_sweep_start(const State& state, int inst, bool include_outside) {
     const size_t total = g_sweep.targets.size();
     g_sweep.active = true;
     g_sweep.last = GetTickCount64();
-    log("SX: == 移动扫描开始 inst=%d dir=%d 候选 %zu 格 ==", inst, g_sweep.dir, total);
+    log("AR: == 移动扫描开始 inst=%d dir=%d 候选 %zu 格 ==", inst, g_sweep.dir, total);
     (void)include_outside;
 }
 
@@ -2991,20 +2991,20 @@ void probe_tiles(const State& state, const char* tag) {
     (void)state;
     void* util = find_in("AutoChessBattleUtil", {"Torappu.Battle.AutoChess"});
     if (!util) {
-        log("SX: [%s] 找不到 AutoChessBattleUtil", tag);
+        log("AR: [%s] 找不到 AutoChessBattleUtil", tag);
         return;
     }
     void* get_tile = find_method_by_name(util, "GetTileByPosition", 2);
     void* is_field = find_method_by_name(util, "IsBattleField", 1);
     void* is_hand = find_method_by_name(util, "IsHand", 1);
-    log("SX: [%s] GetTileByPosition=%s IsBattleField=%s IsHand=%s", tag,
+    log("AR: [%s] GetTileByPosition=%s IsBattleField=%s IsHand=%s", tag,
         get_tile ? "yes" : "NO", is_field ? "yes" : "NO", is_hand ? "yes" : "NO");
     if (!get_tile) return;
 
     bool dumped_tile = false;
     int field_count = 0;
     int hand_count = 0;
-    log("SX: [%s] 图例  F=战场  H=手牌  t=其他  .=没有 tile  C=棋子位置", tag);
+    log("AR: [%s] 图例  F=战场  H=手牌  t=其他  .=没有 tile  C=棋子位置", tag);
 
     // 目标棋子位置，用来标 C
     int cx = -9999;
@@ -3049,7 +3049,7 @@ void probe_tiles(const State& state, const char* tag) {
 
             if (!dumped_tile) {
                 dumped_tile = true;
-                log("SX: [%s] 第一个 Tile @%p，字段如下：", tag, tile);
+                log("AR: [%s] 第一个 Tile @%p，字段如下：", tag, tile);
                 void* iterator = nullptr;
                 int guard = 0;
                 while (guard++ < 80) {
@@ -3067,13 +3067,13 @@ void probe_tiles(const State& state, const char* tag) {
                     }
                     if (!name) continue;
                     int value = try_int(tile, name, -12345);
-                    log("SX: [%s]   %-28s = %d", tag, name, value);
+                    log("AR: [%s]   %-28s = %d", tag, name, value);
                 }
             }
         }
-        log("SX: [%s] p0=%2d |%s", tag, p0, line.c_str());
+        log("AR: [%s] p0=%2d |%s", tag, p0, line.c_str());
     }
-    log("SX: [%s] 统计：战场格 %d，手牌格 %d", tag, field_count, hand_count);
+    log("AR: [%s] 统计：战场格 %d，手牌格 %d", tag, field_count, hand_count);
 }
 
 // 定点测试 _CheckChessBuildable：正样本（你亲手走通过的格）+ 负样本（已知非法格）
@@ -3086,7 +3086,7 @@ void probe_buildable(const State& state, int inst_id, const char* tag) {
         }
     }
     if (!src) {
-        log("SX: [%s] 找不到 inst=%d", tag, inst_id);
+        log("AR: [%s] 找不到 inst=%d", tag, inst_id);
         return;
     }
     int s0 = 0;
@@ -3097,7 +3097,7 @@ void probe_buildable(const State& state, int inst_id, const char* tag) {
     if (!util) util = find_in("AutoChessBattleUtil", {"Torappu.Battle.AutoChess"});
     void* get_inst = util ? find_method_by_name(util, "GetChessInstByPos", 1) : nullptr;
     if (!get_inst) {
-        log("SX: [%s] GetChessInstByPos 找不到", tag);
+        log("AR: [%s] GetChessInstByPos 找不到", tag);
         return;
     }
     struct GridPair {
@@ -3110,7 +3110,7 @@ void probe_buildable(const State& state, int inst_id, const char* tag) {
     } catch (...) {
     }
     if (!readable(inst_obj, sizeof(void*))) {
-        log("SX: [%s] 拿不到 ChessInst", tag);
+        log("AR: [%s] 拿不到 ChessInst", tag);
         return;
     }
     void* op = nullptr;
@@ -3120,14 +3120,14 @@ void probe_buildable(const State& state, int inst_id, const char* tag) {
         op = try_field(manager, "playerOpManager");
     }
     if (!op) {
-        log("SX: [%s] playerOpManager 为空", tag);
+        log("AR: [%s] playerOpManager 为空", tag);
         return;
     }
     ark::il2cpp::Runtime::Root op_root(g_runtime, op);
     void* buildable = lazy_method(g_m_construct, "noop", 0);  // 占位，下面重新取
     buildable = find_method_by_name(op_manager_class(), "_CheckChessBuildable", 3);
     if (!buildable) {
-        log("SX: [%s] _CheckChessBuildable 找不到", tag);
+        log("AR: [%s] _CheckChessBuildable 找不到", tag);
         return;
     }
 
@@ -3143,7 +3143,7 @@ void probe_buildable(const State& state, int inst_id, const char* tag) {
         {17, 5, "我放过但你说非法"}, {16, 3, "你说非法"},
         {20, 5, "越界"},     {15, 3, "备战席"},   {17, 1, "左外"},
     };
-    log("SX: [%s] inst=%d 当前 (%d,%d)，逐格问 _CheckChessBuildable：", tag, inst_id, s0, s1);
+    log("AR: [%s] inst=%d 当前 (%d,%d)，逐格问 _CheckChessBuildable：", tag, inst_id, s0, s1);
     for (const Probe& probe : kProbes) {
         struct GridPair {
             int x;
@@ -3156,10 +3156,10 @@ void probe_buildable(const State& state, int inst_id, const char* tag) {
             step_idle();
         } catch (const std::exception& error) {
             step_idle();
-            log("SX: [%s]   (%d,%d) 抛异常: %s", tag, probe.p0, probe.p1, error.what());
+            log("AR: [%s]   (%d,%d) 抛异常: %s", tag, probe.p0, probe.p1, error.what());
             continue;
         }
-        log("SX: [%s]   (%2d,%2d) -> %-5s  out=(%d,%d)  %s", tag, probe.p0, probe.p1,
+        log("AR: [%s]   (%2d,%2d) -> %-5s  out=(%d,%d)  %s", tag, probe.p0, probe.p1,
             ok ? "true" : "false", out.x, out.y, probe.note);
     }
 }
@@ -3193,7 +3193,7 @@ static const char* const kMapAreaNames[] = {
 
 void read_rect_list(void* list, const char* label, const char* tag) {
     if (!list) {
-        log("SX: [%s]     %s = null", tag, label);
+        log("AR: [%s]     %s = null", tag, label);
         return;
     }
     int count = -1;
@@ -3202,10 +3202,10 @@ void read_rect_list(void* list, const char* label, const char* tag) {
     } catch (...) {
     }
     if (count <= 0) {
-        log("SX: [%s]     %s count=%d", tag, label, count);
+        log("AR: [%s]     %s count=%d", tag, label, count);
         return;
     }
-    log("SX: [%s]     %s count=%d", tag, label, count);
+    log("AR: [%s]     %s count=%d", tag, label, count);
     const int limit = count > 8 ? 8 : count;
     for (int index = 0; index < limit; ++index) {
         void* item = nullptr;
@@ -3222,7 +3222,7 @@ void read_rect_list(void* list, const char* label, const char* tag) {
         if (!data) continue;
         float v[4] = {0, 0, 0, 0};
         memcpy(v, data, sizeof(v));
-        log("SX: [%s]       [%d] x=%.2f y=%.2f w=%.2f h=%.2f", tag, index, v[0], v[1], v[2], v[3]);
+        log("AR: [%s]       [%d] x=%.2f y=%.2f w=%.2f h=%.2f", tag, index, v[0], v[1], v[2], v[3]);
     }
 }
 
@@ -3230,13 +3230,13 @@ void probe_maps(const State& state, const char* tag) {
     (void)state;
     void* manager = live_manager();
     if (!manager) {
-        log("SX: [%s] 没有 manager", tag);
+        log("AR: [%s] 没有 manager", tag);
         return;
     }
     ark::il2cpp::Runtime::Root root(g_runtime, manager);
     void* area = try_field(manager, "mapAreaManager");
     if (!area) {
-        log("SX: [%s] mapAreaManager 为空", tag);
+        log("AR: [%s] mapAreaManager 为空", tag);
         return;
     }
     ark::il2cpp::Runtime::Root area_root(g_runtime, area);
@@ -3248,7 +3248,7 @@ void probe_maps(const State& state, const char* tag) {
     void* get_rects = find_method_by_name(area_class, "GetAreaRects", 1);
 
     // 1) 每个座位的战场区
-    log("SX: [%s] ==== 每个座位的战场区 ====", tag);
+    log("AR: [%s] ==== 每个座位的战场区 ====", tag);
     for (int player = 0; player < 8; ++player) {
         if (!get_player_area) break;
         int key = player;
@@ -3261,11 +3261,11 @@ void probe_maps(const State& state, const char* tag) {
             step_idle();
             continue;
         }
-        log("SX: [%s]   player %d -> MapAreaType %d", tag, player, value);
+        log("AR: [%s]   player %d -> MapAreaType %d", tag, player, value);
     }
 
     // 2) 枚举名 -> 值
-    log("SX: [%s] ==== MapAreaType 名称 ====", tag);
+    log("AR: [%s] ==== MapAreaType 名称 ====", tag);
     int name_count = 0;
     if (map_area_enum) {
         for (int index = 0; kMapAreaNames[index]; ++index) {
@@ -3279,14 +3279,14 @@ void probe_maps(const State& state, const char* tag) {
                 continue;
             }
             ++name_count;
-            log("SX: [%s]   %-24s = %d", tag, kMapAreaNames[index], value);
+            log("AR: [%s]   %-24s = %d", tag, kMapAreaNames[index], value);
         }
     } else {
-        log("SX: [%s]   找不到 MapAreaType 枚举类", tag);
+        log("AR: [%s]   找不到 MapAreaType 枚举类", tag);
     }
 
     // 3) 每个区域：是否翻转 + 矩形
-    log("SX: [%s] ==== 区域矩形 / 是否翻转（只打有矩形的） ====", tag);
+    log("AR: [%s] ==== 区域矩形 / 是否翻转（只打有矩形的） ====", tag);
     for (int value = 0; value <= 48; ++value) {
         bool flip = false;
         if (need_flip) {
@@ -3327,11 +3327,11 @@ void probe_maps(const State& state, const char* tag) {
                 }
             }
         }
-        log("SX: [%s]   type %d (%s) flip=%s rects=%d", tag, value, name,
+        log("AR: [%s]   type %d (%s) flip=%s rects=%d", tag, value, name,
             flip ? "YES" : "no", count);
         read_rect_list(rects, name, tag);
     }
-    log("SX: [%s] 完成（枚举名 %d 个）", tag, name_count);
+    log("AR: [%s] 完成（枚举名 %d 个）", tag, name_count);
 }
 
 // 右半边探查：逐格问 GetMapAreaType，确认右半边的战场区在哪
@@ -3346,10 +3346,10 @@ void probe_right_half(const State& state, const char* tag) {
     void* get_type = find_method_by_name(g_runtime.checked_class(area), "GetMapAreaType", 2);
     void* normalize = find_method_by_name(g_runtime.checked_class(area), "NormalizesdChessPosition", 2);
     if (!get_type) {
-        log("SX: [%s] GetMapAreaType 找不到", tag);
+        log("AR: [%s] GetMapAreaType 找不到", tag);
         return;
     }
-    log("SX: [%s] ==== p0 16..21 x p1 0..20 的区域归属（0=无区域） ====", tag);
+    log("AR: [%s] ==== p0 16..21 x p1 0..20 的区域归属（0=无区域） ====", tag);
     for (int p0 = 16; p0 <= 21; ++p0) {
         std::string line;
         for (int p1 = 0; p1 <= 20; ++p1) {
@@ -3374,12 +3374,12 @@ void probe_right_half(const State& state, const char* tag) {
             }
             line += cell_text;
         }
-        log("SX: [%s] p0=%2d |%s", tag, p0, line.c_str());
+        log("AR: [%s] p0=%2d |%s", tag, p0, line.c_str());
     }
 
     // 归一化坐标：把左右两半统一到一个参考系
     if (normalize) {
-        log("SX: [%s] ==== NormalizesdChessPosition 抽样 ====", tag);
+        log("AR: [%s] ==== NormalizesdChessPosition 抽样 ====", tag);
         static const int kSamples[][2] = {
             {17, 3}, {17, 9}, {18, 4}, {19, 8},       // 左半边
             {17, 11}, {17, 17}, {18, 12}, {19, 16},   // 右半边
@@ -3401,11 +3401,11 @@ void probe_right_half(const State& state, const char* tag) {
             } catch (...) {
                 step_idle();
             }
-            log("SX: [%s]   (%2d,%2d) -> 归一化 (%d,%d)  flipped=%s", tag, sample[0], sample[1],
+            log("AR: [%s]   (%2d,%2d) -> 归一化 (%d,%d)  flipped=%s", tag, sample[0], sample[1],
                 out.x, out.y, flipped ? "YES" : "no");
         }
     } else {
-        log("SX: [%s] NormalizesdChessPosition 没找到", tag);
+        log("AR: [%s] NormalizesdChessPosition 没找到", tag);
     }
 }
 
@@ -3457,12 +3457,12 @@ TimeProbe g_timeprobe;
 void time_probe_stage() {
     void* manager = live_manager();
     if (!manager) {
-        log("SX: [time] 不在卫戍协议里（manager 为空）");
+        log("AR: [time] 不在卫戍协议里（manager 为空）");
         return;
     }
     void* center = live_center(manager);
     ++g_timeprobe.stage;
-    log("SX: [time] ==== 采样 #%d ====", g_timeprobe.stage);
+    log("AR: [time] ==== 采样 #%d ====", g_timeprobe.stage);
 
     long long start_ticks = 0;
     if (raw_read(manager, kOffMgrStartTime, 8, &start_ticks)) {
@@ -3470,20 +3470,20 @@ void time_probe_stage() {
         const long long ticks = start_ticks & 0x3FFFFFFFFFFFFFFFLL;
         const long long now_ticks = (now_unix_ms() + 11644473600000LL) * 10000LL + kDotNetTicksToFileTime;
         const long long elapsed_s = (now_ticks - ticks) / 10000000LL;
-        log("SX: [time]   mgr.<startTime>      raw=%lld ticks=%lld -> 已过 %lld 秒", start_ticks,
+        log("AR: [time]   mgr.<startTime>      raw=%lld ticks=%lld -> 已过 %lld 秒", start_ticks,
             ticks, elapsed_s);
     } else {
-        log("SX: [time]   mgr.<startTime>      读不出来");
+        log("AR: [time]   mgr.<startTime>      读不出来");
     }
 
     long long server_state = 0;
     if (raw_read(manager, kOffMgrServerState, 4, &server_state)) {
-        log("SX: [time]   mgr.<serverState>    = %lld", server_state);
+        log("AR: [time]   mgr.<serverState>    = %lld", server_state);
     }
 
     long long round = 0;
     if (raw_read(center, kOffCenterCurrentRound, 4, &round)) {
-        log("SX: [time]   center.<currentRound>= %lld", round);
+        log("AR: [time]   center.<currentRound>= %lld", round);
     }
 
     long long end_time = 0;
@@ -3505,12 +3505,12 @@ void time_probe_stage() {
             kind = "未识别";
             remaining = end_time;
         }
-        log("SX: [time]   center.<forceEndTime> = %lld  (%s)  剩余 %lld ms", end_time, kind,
+        log("AR: [time]   center.<forceEndTime> = %lld  (%s)  剩余 %lld ms", end_time, kind,
             remaining);
     } else {
-        log("SX: [time]   center.<forceEndTime> 读不出来");
+        log("AR: [time]   center.<forceEndTime> 读不出来");
     }
-    log("SX: [time]   现在 unix_ms = %lld", now_unix_ms());
+    log("AR: [time]   现在 unix_ms = %lld", now_unix_ms());
 }
 
 void time_probe_tick() {
@@ -3519,17 +3519,17 @@ void time_probe_tick() {
     if (g_timeprobe.next_at && now < g_timeprobe.next_at) return;
     g_timeprobe.next_at = now + 2000;
     time_probe_stage();
-    if (g_timeprobe.stage >= 3) log("SX: [time] 采样结束");
+    if (g_timeprobe.stage >= 3) log("AR: [time] 采样结束");
 }
 
 void exec(Cmd& cmd) {
     if (!g_runtime_ready) {
-        log("SX: runtime not ready, command dropped");
+        log("AR: runtime not ready, command dropped");
         return;
     }
     State state = state_copy();
     if (!state.in_mode) {
-        log("SX: not in AutoChess, command dropped");
+        log("AR: not in AutoChess, command dropped");
         return;
     }
     const bool live = g_live.load();
@@ -3539,18 +3539,18 @@ void exec(Cmd& cmd) {
         case Op::Buy: {
             const int slot = slot_of(state, cmd.arg);
             if (slot < 0) {
-                log("SX: [%s] 买 %s -> 商店没有这一格 (coin=%d level=%d)", mode,
+                log("AR: [%s] 买 %s -> 商店没有这一格 (coin=%d level=%d)", mode,
                     display_full(cmd.arg).c_str(), state.coin, state.level);
                 return;
             }
-            log("SX: [%s] 买 %s slot=%d price=%d coin=%d", mode, display_full(cmd.arg).c_str(), slot,
+            log("AR: [%s] 买 %s slot=%d price=%d coin=%d", mode, display_full(cmd.arg).c_str(), slot,
                 slot_price_of(state, slot), state.coin);
             if (const char* reason = buy_gate(state, cmd)) {
-                log("SX: [%s] 拦下：%s", mode, reason);
+                log("AR: [%s] 拦下：%s", mode, reason);
                 return;
             }
             if (!is_a_group(cmd.arg) && g_gate_coin.load() && state.coin <= 8) {
-                log("SX: [%s] 拦下：资金 %d 不大于 8（B 组门槛）", mode, state.coin);
+                log("AR: [%s] 拦下：资金 %d 不大于 8（B 组门槛）", mode, state.coin);
                 return;
             }
             const std::string elite_id = elite_of(cmd.arg);
@@ -3558,16 +3558,16 @@ void exec(Cmd& cmd) {
                 elite_id.empty() ? 0 : count_id(state, elite_id);
             const bool sell_this = cmd.sell_after || (cmd.sell_if_elite && elite_count >= 1);
             if (cmd.sell_if_elite) {
-                log("SX: [%s]   已有精锐 %s = %d 个 -> %s", mode,
+                log("AR: [%s]   已有精锐 %s = %d 个 -> %s", mode,
                     elite_id.empty() ? "?" : display_name(elite_id).c_str(), elite_count,
                     sell_this ? "买完把普通卖掉" : "还差精锐，先攒");
             }
             if (sell_this && !g_allow_sell.load()) {
-                log("SX: [%s] 拦下：这颗买完要立刻卖掉，但「允许卖棋」没开", mode);
+                log("AR: [%s] 拦下：这颗买完要立刻卖掉，但「允许卖棋」没开", mode);
                 return;
             }
             if (!live) {
-                log("SX: [%s] 干跑，不发送。", mode);
+                log("AR: [%s] 干跑，不发送。", mode);
                 return;
             }
             watch_start(state, cmd.arg);
@@ -3577,18 +3577,18 @@ void exec(Cmd& cmd) {
                 g_post_buy.sell_after = true;
                 g_post_buy.label = "买完就卖 " + display_name(cmd.arg);
                 g_post_buy.deadline = GetTickCount64() + 4000;
-                log("SX: 买完就卖 已挂起，等 %s 落地后立刻出售", display_name(cmd.arg).c_str());
+                log("AR: 买完就卖 已挂起，等 %s 落地后立刻出售", display_name(cmd.arg).c_str());
             }
             return;
         }
         case Op::Refresh: {
-            log("SX: [%s] 刷新 coin=%d price=%d free=%d seq=%d", mode, state.coin,
+            log("AR: [%s] 刷新 coin=%d price=%d free=%d seq=%d", mode, state.coin,
                 state.refresh_price, state.free_refresh, state.refresh_seq);
             if (live) send_refresh();
             return;
         }
         case Op::Upgrade: {
-            log("SX: [%s] 升商店等级 level=%d coin=%d", mode, state.level, state.coin);
+            log("AR: [%s] 升商店等级 level=%d coin=%d", mode, state.level, state.coin);
             if (live) send_upgrade();
             return;
         }
@@ -3599,22 +3599,22 @@ void exec(Cmd& cmd) {
         }
         case Op::SellNewest: {
             if (g_watch.new_chars.empty()) {
-                log("SX: [%s] 没有记录到刚买的棋子（先点一次「买」）", mode);
+                log("AR: [%s] 没有记录到刚买的棋子（先点一次「买」）", mode);
                 return;
             }
             const int inst = g_watch.new_chars.back();
             int x = 0;
             int y = 0;
             if (!pos_of_inst(state, inst, &x, &y)) {
-                log("SX: [%s] inst=%d 没有坐标，请用「卖坐标」按钮", mode, inst);
+                log("AR: [%s] inst=%d 没有坐标，请用「卖坐标」按钮", mode, inst);
                 return;
             }
-            log("SX: [%s] 卖最新 inst=%d at (%d,%d)", mode, inst, x, y);
+            log("AR: [%s] 卖最新 inst=%d at (%d,%d)", mode, inst, x, y);
             if (live) send_sell_xy(x, y);
             return;
         }
         case Op::SellXy: {
-            log("SX: [%s] 卖坐标 (%d,%d) coin=%d", mode, cmd.a, cmd.b, state.coin);
+            log("AR: [%s] 卖坐标 (%d,%d) coin=%d", mode, cmd.a, cmd.b, state.coin);
             if (live) send_sell_xy(cmd.a, cmd.b);
             return;
         }
@@ -3622,15 +3622,15 @@ void exec(Cmd& cmd) {
             int x = 0;
             int y = 0;
             if (!pos_of_inst(state, cmd.a, &x, &y)) {
-                log("SX: [%s] inst=%d 不在位置表里", mode, cmd.a);
+                log("AR: [%s] inst=%d 不在位置表里", mode, cmd.a);
                 return;
             }
-            log("SX: [%s] 卖 inst=%d at (%d,%d)", mode, cmd.a, x, y);
+            log("AR: [%s] 卖 inst=%d at (%d,%d)", mode, cmd.a, x, y);
             if (live) send_sell_xy(x, y);
             return;
         }
         case Op::Equip: {
-            log("SX: [%s] 装备 equip=%d -> inst=%d (replace=%d)", mode, cmd.a, cmd.b, cmd.c);
+            log("AR: [%s] 装备 equip=%d -> inst=%d (replace=%d)", mode, cmd.a, cmd.b, cmd.c);
             if (live) send_equip(cmd.a, cmd.b, cmd.c);
             return;
         }
@@ -3650,22 +3650,22 @@ void exec(Cmd& cmd) {
             std::vector<const ItemInfo*> targets = find_id(state, elite.empty() ? cmd.arg : elite);
             if (targets.empty()) targets = find_id(state, cmd.arg);
             if (targets.empty()) {
-                log("SX: [%s] 找不到棋子 %s（也没有精英版）", mode, display_name(cmd.arg).c_str());
+                log("AR: [%s] 找不到棋子 %s（也没有精英版）", mode, display_name(cmd.arg).c_str());
                 return;
             }
-            log("SX: [%s] 装备流程：目标 %zu 个，需求 %zu 件", mode, targets.size(), wanted.size());
+            log("AR: [%s] 装备流程：目标 %zu 个，需求 %zu 件", mode, targets.size(), wanted.size());
             for (const ItemInfo* unit : targets) {
                 for (const std::string& id : wanted) {
                     if (has_item_on(state, *unit, id)) {
-                        log("SX:   inst=%d 已有 %s，跳过", unit->inst, display_name(id).c_str());
+                        log("AR:   inst=%d 已有 %s，跳过", unit->inst, display_name(id).c_str());
                         continue;
                     }
                     const int equip = free_equip(state, id);
                     if (equip < 0) {
-                        log("SX:   %s 没有空闲实例，先买一个", display_name(id).c_str());
+                        log("AR:   %s 没有空闲实例，先买一个", display_name(id).c_str());
                         continue;
                     }
-                    log("SX:   装 equip=%d(%s) -> inst=%d(%s)", equip, display_name(id).c_str(),
+                    log("AR:   装 equip=%d(%s) -> inst=%d(%s)", equip, display_name(id).c_str(),
                         unit->inst, display_name(unit->id).c_str());
                     if (live) send_equip(equip, unit->inst, -1);
                 }
@@ -3675,7 +3675,7 @@ void exec(Cmd& cmd) {
         case Op::Choice: {
             dump_choice(state, mode);
             if (!state.choice) {
-                log("SX: [%s] goodsType=%d，现在不是三选一状态", mode, state.goods_type);
+                log("AR: [%s] goodsType=%d，现在不是三选一状态", mode, state.goods_type);
                 return;
             }
             do_choice(state, live, mode, nullptr);
@@ -3694,16 +3694,16 @@ void exec(Cmd& cmd) {
                 int x = 0;
                 int y = 0;
                 if (!pos_of_inst(state, inst, &x, &y)) {
-                    log("SX: [%s] 多余普通 %s inst=%d 没有坐标，跳过", mode,
+                    log("AR: [%s] 多余普通 %s inst=%d 没有坐标，跳过", mode,
                         display_name(base).c_str(), inst);
                     continue;
                 }
-                log("SX: [%s] 清掉多余普通 %s inst=%d at (%d,%d)（已有精锐 %d 个）", mode,
+                log("AR: [%s] 清掉多余普通 %s inst=%d at (%d,%d)（已有精锐 %d 个）", mode,
                     display_name(base).c_str(), inst, x, y, count_id(state, elite));
                 if (live) send_sell_xy(x, y);
                 return;
             }
-            log("SX: [%s] 没有多余的普通牌要清（逻各斯/黍/锏/魔王 都没有对应精锐）", mode);
+            log("AR: [%s] 没有多余的普通牌要清（逻各斯/黍/锏/魔王 都没有对应精锐）", mode);
             return;
         }
         case Op::Probe: {
@@ -3712,16 +3712,16 @@ void exec(Cmd& cmd) {
             } else if (cmd.arg == "dump_positions") {
                 dump_positions(state);
             } else if (cmd.arg == "dump_shop") {
-                log("SX: ---- shop coin=%d level=%d refresh=%d free=%d seq=%d round=%d goodsType=%d choice=%s ----",
+                log("AR: ---- shop coin=%d level=%d refresh=%d free=%d seq=%d round=%d goodsType=%d choice=%s ----",
                     state.coin, state.level, state.refresh_price, state.free_refresh,
                     state.refresh_seq, state.round, state.goods_type,
                     state.choice ? "yes" : "no");
                 for (const SlotInfo& slot : state.slots) {
-                    log("SX:   slot=%d %-32s price=%d%s", slot.slot, display_full(slot.id).c_str(),
+                    log("AR:   slot=%d %-32s price=%d%s", slot.slot, display_full(slot.id).c_str(),
                         slot.price, slot.frozen ? " frozen" : "");
                 }
             } else if (cmd.arg == "bonds") {
-                log("SX: bonds 迅捷(swiftShip)=%d 灵巧(skillfulShip)=%d", state.swift,
+                log("AR: bonds 迅捷(swiftShip)=%d 灵巧(skillfulShip)=%d", state.swift,
                     state.skillful);
             } else if (cmd.arg == "coin_equip") {
                 int done = 0;
@@ -3730,12 +3730,12 @@ void exec(Cmd& cmd) {
                     ++done;
                     if (!live) break;
                 }
-                log("SX: [%s] 盟约之币上装：处理 %d 件", mode, done);
+                log("AR: [%s] 盟约之币上装：处理 %d 件", mode, done);
             } else if (cmd.arg == "need") {
-                log("SX: ---- 必要干员判定（核心 + 盟约激活）----");
+                log("AR: ---- 必要干员判定（核心 + 盟约激活）----");
                 for (const BondKindRule& rule : kBondKindRules) {
                     if (rule.quota <= 0) {
-                        log("SX:   盟约 %-6s 不设上限（全部保留）  当前 %d 种", rule.label,
+                        log("AR:   盟约 %-6s 不设上限（全部保留）  当前 %d 种", rule.label,
                             bond_kinds_owned(state, rule));
                     } else if (rule.keep_count > 0) {
                         std::string keep;
@@ -3743,37 +3743,37 @@ void exec(Cmd& cmd) {
                             if (!keep.empty()) keep += "/";
                             keep += display_name(std::string(rule.keep[k]) + "_a");
                         }
-                        log("SX:   盟约 %-6s 需要 %d 种  当前 %d 种  优先保留 %s", rule.label,
+                        log("AR:   盟约 %-6s 需要 %d 种  当前 %d 种  优先保留 %s", rule.label,
                             rule.quota, bond_kinds_owned(state, rule), keep.c_str());
                     } else {
-                        log("SX:   盟约 %-6s 需要 %d 种  当前 %d 种", rule.label, rule.quota,
+                        log("AR:   盟约 %-6s 需要 %d 种  当前 %d 种", rule.label, rule.quota,
                             bond_kinds_owned(state, rule));
                     }
                 }
                 for (const ItemInfo& unit : state.chars) {
-                    log("SX:   %-16s %-24s %s", display_name(unit.id).c_str(), unit.id.c_str(),
+                    log("AR:   %-16s %-24s %s", display_name(unit.id).c_str(), unit.id.c_str(),
                         unit_is_necessary(state, unit.id) ? "必要" : "可卖");
                 }
             } else if (cmd.arg == "state") {
-                log("SX: state in_mode=%s coin=%d level=%d round=%d chars=%zu equips=%zu pos=%zu(%s)",
+                log("AR: state in_mode=%s coin=%d level=%d round=%d chars=%zu equips=%zu pos=%zu(%s)",
                     state.in_mode ? "yes" : "no", state.coin, state.level, state.round,
                     state.chars.size(), state.equips.size(), state.positions.size(),
                     state.pos_source.c_str());
-                log("SX: 场地 player=%d areaType=%d battleCells=%zu charHand=%zu equipHand=%zu",
+                log("AR: 场地 player=%d areaType=%d battleCells=%zu charHand=%zu equipHand=%zu",
                     state.player_index, state.battle_area_type, state.battle_cells.size(),
                     state.char_hand_grids.size(), state.equip_hand_grids.size());
-                log("SX: 羁绊 迅捷=%d 灵巧=%d 谢拉格=%d(激活=%s)", state.swift, state.skillful,
+                log("AR: 羁绊 迅捷=%d 灵巧=%d 谢拉格=%d(激活=%s)", state.swift, state.skillful,
                     state.kjerag, state.kjerag_active ? "yes" : "no");
                 const long long left = state.force_end_ms > 0 ? state.force_end_ms - now_unix_ms() : -1;
-                log("SX: 时间 serverState=%d forceEnd=%lld 剩余=%lld ms (%.1f 秒)", state.server_state,
+                log("AR: 时间 serverState=%d forceEnd=%lld 剩余=%lld ms (%.1f 秒)", state.server_state,
                     state.force_end_ms, left, left / 1000.0);
             } else if (cmd.arg == "deploy") {
                 if (!g_live.load()) {
-                    log("SX: [%s] 干跑：会尝试部署 inst=%d", mode, cmd.a);
+                    log("AR: [%s] 干跑：会尝试部署 inst=%d", mode, cmd.a);
                 } else if (try_deploy(state, cmd.a, mode)) {
-                    log("SX: [%s] 部署动作已发出 inst=%d", mode, cmd.a);
+                    log("AR: [%s] 部署动作已发出 inst=%d", mode, cmd.a);
                 } else {
-                    log("SX: [%s] inst=%d 没能部署（已在场上 / 无处可放）", mode, cmd.a);
+                    log("AR: [%s] inst=%d 没能部署（已在场上 / 无处可放）", mode, cmd.a);
                 }
             } else if (cmd.arg == "rule") {
                 report_elite_rule(state, cmd.arg2, 2);
@@ -3803,7 +3803,7 @@ void exec(Cmd& cmd) {
                     if (entry.inst == cmd.a) dir = entry.dir >= 0 ? entry.dir : 1;
                 }
                 if (!g_live.load()) {
-                    log("SX: [%s] 干跑：会移动 inst=%d -> (%d,%d) dir=%d", mode, cmd.a, cmd.b,
+                    log("AR: [%s] 干跑：会移动 inst=%d -> (%d,%d) dir=%d", mode, cmd.a, cmd.b,
                         cmd.c, dir < 0 ? 1 : dir);
                 } else {
                     do_move(state, cmd.a, cmd.b, cmd.c, dir < 0 ? 1 : dir, mode);
@@ -3813,7 +3813,7 @@ void exec(Cmd& cmd) {
             } else if (cmd.arg == "time") {
                 g_timeprobe = TimeProbe{};
                 g_timeprobe.next_at = GetTickCount64();
-                log("SX: [time] 启动：纯偏移读内存，2 秒 x 3 次");
+                log("AR: [time] 启动：纯偏移读内存，2 秒 x 3 次");
             } else if (cmd.arg == "right") {
                 probe_right_half(state, mode);
             } else if (cmd.arg == "maps") {
@@ -3822,7 +3822,7 @@ void exec(Cmd& cmd) {
                 probe_buildable(state, cmd.a, mode);
             } else if (cmd.arg == "movesweep") {
                 if (!g_live.load()) {
-                    log("SX: [%s] 干跑：不扫描。先勾「真实执行」", mode);
+                    log("AR: [%s] 干跑：不扫描。先勾「真实执行」", mode);
                 } else {
                     move_sweep_start(state, cmd.a, true);
                 }
@@ -3844,9 +3844,9 @@ void drain_commands() {
         try {
             exec(cmd);
         } catch (const std::exception& error) {
-            log("SX: exec error: %s", error.what());
+            log("AR: exec error: %s", error.what());
         } catch (...) {
-            log("SX: exec error: unknown");
+            log("AR: exec error: unknown");
         }
     }
 }
@@ -3953,7 +3953,7 @@ LoopStatus loop_status_copy() {
 
 void loop_finish(const char* reason) {
     if (g_loop.active) {
-        log("SX: == %s 结束 (%s) 买=%d 卖=%d 装=%d 刷新=%d ==", loop_name(g_loop.kind), reason,
+        log("AR: == %s 结束 (%s) 买=%d 卖=%d 装=%d 刷新=%d ==", loop_name(g_loop.kind), reason,
             g_loop.buys, g_loop.sells, g_loop.equips, g_loop.refreshes);
     }
     g_loop = ShopLoop{};
@@ -3969,7 +3969,7 @@ void loop_start(int kind, int max_refresh) {
     g_loop.kind = kind;
     g_loop.max_refresh = max_refresh;
     g_loop.last_action = GetTickCount64();
-    log("SX: == %s 开始 mode=%s max_refresh=%d ==", loop_name(kind),
+    log("AR: == %s 开始 mode=%s max_refresh=%d ==", loop_name(kind),
         g_live.load() ? "LIVE" : "DRY", max_refresh);
     publish_loop("启动", "");
 }
@@ -3981,10 +3981,10 @@ bool perform_buy(const State& state, const char* id, bool sell_after, const char
     if (slot < 0) return false;
     if (buy_blocked_by_equip_hand(state, id, loop_name(g_loop.kind))) return false;
     if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
-    log("SX: %s 买 %s slot=%d price=%d coin=%d  (%s)", loop_name(g_loop.kind),
+    log("AR: %s 买 %s slot=%d price=%d coin=%d  (%s)", loop_name(g_loop.kind),
         display_name(id).c_str(), slot, slot_price_of(state, slot), state.coin, why);
     if (sell_after && !g_allow_sell.load()) {
-        log("SX: %s 拦下：这颗买完要卖掉，但「允许卖棋」没开", loop_name(g_loop.kind));
+        log("AR: %s 拦下：这颗买完要卖掉，但「允许卖棋」没开", loop_name(g_loop.kind));
         loop_finish("允许卖棋没开");
         return true;
     }
@@ -4014,7 +4014,7 @@ bool mira_idol_step(const State& state) {
     if (!yunji.empty() && !unit_wears(state, *yunji.front(), kIdol)) {
         const int equip = free_item_of(state, kIdol);
         if (equip >= 0) {
-            log("SX: %s A 装 随身身份牌 inst=%d -> 云迹 inst=%d", loop_name(g_loop.kind), equip,
+            log("AR: %s A 装 随身身份牌 inst=%d -> 云迹 inst=%d", loop_name(g_loop.kind), equip,
                 yunji.front()->inst);
             send_equip(equip, yunji.front()->inst, -1);
             ++g_loop.equips;
@@ -4043,7 +4043,7 @@ bool equip_repeat_guard(const std::string& key) {
         if (now - g_equip_at < 1200) {
             ++g_equip_streak;
             if (g_equip_streak == 3) {
-                log("SX: %s 连续 3 次没生效，放弃这条规则让循环继续", key.c_str());
+                log("AR: %s 连续 3 次没生效，放弃这条规则让循环继续", key.c_str());
             }
             return false;
         }
@@ -4114,7 +4114,7 @@ bool equip_hand_cleanup_step(const State& state) {
         char key[64];
         snprintf(key, sizeof(key), "clean %d", item->inst);
         if (!equip_repeat_guard(key)) continue;
-        log("SX: %s 装备栏清理 —— 卖掉非必要装备 %s inst=%d at (%d,%d)",
+        log("AR: %s 装备栏清理 —— 卖掉非必要装备 %s inst=%d at (%d,%d)",
             loop_name(g_loop.kind), display_name(item->id).c_str(), item->inst, x, y);
         send_sell_xy(x, y);
         ++g_loop.sells;
@@ -4148,7 +4148,7 @@ bool sell_elite_when_pair(const State& state, const char* base, bool time_gated)
         if (left <= static_cast<long long>(g_pair_switch_sec.load()) * 1000LL) return false;
     }
     if (!g_allow_sell.load()) {
-        log("SX: %s %s 有精锐+普通，该卖精锐，但「允许卖棋」没开", loop_name(g_loop.kind),
+        log("AR: %s %s 有精锐+普通，该卖精锐，但「允许卖棋」没开", loop_name(g_loop.kind),
             display_name(base).c_str());
         return false;
     }
@@ -4164,12 +4164,12 @@ bool sell_elite_when_pair(const State& state, const char* base, bool time_gated)
     int p0 = 0;
     int p1 = 0;
     if (!pos_of_inst(state, pick->inst, &p0, &p1)) {
-        log("SX: %s 精锐 %s inst=%d 没有坐标", loop_name(g_loop.kind),
+        log("AR: %s 精锐 %s inst=%d 没有坐标", loop_name(g_loop.kind),
             display_name(elite).c_str(), pick->inst);
         return false;
     }
     const long long left = state.force_end_ms > 0 ? state.force_end_ms - now_unix_ms() : -1;
-    log("SX: %s 卖精锐 %s inst=%d at (%d,%d)  普通=%d 剩余=%lld ms%s", loop_name(g_loop.kind),
+    log("AR: %s 卖精锐 %s inst=%d at (%d,%d)  普通=%d 剩余=%lld ms%s", loop_name(g_loop.kind),
         display_name(elite).c_str(), pick->inst, p0, p1, count_id(state, base), left,
         time_gated ? "（>切换点生效）" : "（全时段）");
     send_sell_xy(p0, p1);
@@ -4205,13 +4205,13 @@ bool wear_coin_step(const State& state, const char* tag, bool live) {
             break;
         }
         if (!host) {
-            log("SX: %s 盟约之币 inst=%d 没地方挂：干员装备槽全满了", tag, item.inst);
+            log("AR: %s 盟约之币 inst=%d 没地方挂：干员装备槽全满了", tag, item.inst);
             return false;
         }
         char key[64];
         snprintf(key, sizeof(key), "coin %d", item.inst);
         if (live && !equip_repeat_guard(key)) continue;
-        log("SX: %s 装 盟约之币 inst=%d -> %s inst=%d", tag, item.inst,
+        log("AR: %s 装 盟约之币 inst=%d -> %s inst=%d", tag, item.inst,
             display_name(host->id).c_str(), host->inst);
         if (live) send_equip(item.inst, host->inst, -1);
         return true;
@@ -4240,15 +4240,15 @@ bool swire_coin_step(const State& state) {
     if (slot < 0) return false;
     const int price = slot_price_of(state, slot);
     if (price > 0 && state.coin < price) {
-        log("SX: %s A 诗怀雅在店里，但 coin=%d < price=%d，这轮不买", tag, state.coin, price);
+        log("AR: %s A 诗怀雅在店里，但 coin=%d < price=%d，这轮不买", tag, state.coin, price);
         return false;
     }
     if (g_gate_coin.load() && state.coin <= 8) {
-        log("SX: %s A 诗怀雅 coin=%d 不足 9，这轮不买（盟约之币照挂）", tag, state.coin);
+        log("AR: %s A 诗怀雅 coin=%d 不足 9，这轮不买（盟约之币照挂）", tag, state.coin);
         return false;
     }
     if (!g_allow_sell.load()) {
-        log("SX: %s A 诗怀雅要买完就卖，但「允许卖棋」没开，跳过", tag);
+        log("AR: %s A 诗怀雅要买完就卖，但「允许卖棋」没开，跳过", tag);
         return false;
     }
     return perform_buy(state, swire.c_str(), true, "诗怀雅：拿盟约之币，买完就卖");
@@ -4274,7 +4274,7 @@ bool a_try_targets(const State& state) {
         const int elite_count = elite_id.empty() ? 0 : count_id(state, elite_id);
         const bool pair_mode = pair_sell_active(state, target.id);
         const bool sell_this = elite_count >= 1 && !pair_mode;
-        log("SX: %s 买 %s slot=%d price=%d coin=%d  已有精锐=%d -> %s", loop_name(g_loop.kind),
+        log("AR: %s 买 %s slot=%d price=%d coin=%d  已有精锐=%d -> %s", loop_name(g_loop.kind),
             target.label, slot, slot_price_of(state, slot), state.coin, elite_count,
             sell_this ? "买完把这颗普通卖掉"
                       : (pair_mode ? "留着凑「精锐+普通」对，精锐由成对规则卖" : "攒着等三合一"));
@@ -4308,7 +4308,7 @@ bool loop_refresh_step(const State& state) {
         loop_finish("达到刷新上限");
         return true;
     }
-    log("SX: %s 刷新 #%d/%d coin=%d price=%d free=%d", loop_name(g_loop.kind),
+    log("AR: %s 刷新 #%d/%d coin=%d price=%d free=%d", loop_name(g_loop.kind),
         g_loop.refreshes + 1, g_loop.max_refresh, state.coin, state.refresh_price,
         state.free_refresh);
     g_loop.seq_before = state.refresh_seq;
@@ -4340,23 +4340,23 @@ bool a_decide(const State& state, bool with_b) {
         }
         for (const auto& item : {std::make_pair("chess_char_6_08_a", "逻各斯"),
                                  std::make_pair("chess_char_5_05_a", "黍")}) {
-            log("SX: [DRY] %s 检查 %s (%s) -> %s", tag, item.second, item.first,
+            log("AR: [DRY] %s 检查 %s (%s) -> %s", tag, item.second, item.first,
                 state.visi >= 999
                     ? "远见已满 999，不买也不卖"
                     : (slot_of(state, item.first) >= 0 ? "在商店里，会买" : "不在商店里"));
         }
-        log("SX: [DRY] %s 奇迹=%d (<328=%s)  身份牌在手=%s  商店=%s", tag, state.mira,
+        log("AR: [DRY] %s 奇迹=%d (<328=%s)  身份牌在手=%s  商店=%s", tag, state.mira,
             state.mira >= 0 && state.mira < 328 ? "yes" : "no",
             owns_item(state, {"chess_item_1_04_e_a", "chess_item_1_04_e_b"}) ? "yes" : "no",
             slot_of(state, "chess_item_1_04_e_a") >= 0 ? "有" : "无");
         if (g_loop.kind == kLoopABVisi) {
-            log("SX: [DRY] %s 远见=%d%s", tag, state.visi,
+            log("AR: [DRY] %s 远见=%d%s", tag, state.visi,
                 state.visi >= 150 ? "（>=150，跑 B 组）" : "（<150，跳过 B 组）");
         }
         if (with_b) {
             b_report(state);
         } else {
-            log("SX: [DRY] %s 两个都不在 -> %s (coin=%d price=%d free=%d)", tag,
+            log("AR: [DRY] %s 两个都不在 -> %s (coin=%d price=%d free=%d)", tag,
                 can_refresh(state) ? "会刷新" : "刷新不可用", state.coin, state.refresh_price,
                 state.free_refresh);
         }
@@ -4365,7 +4365,7 @@ bool a_decide(const State& state, bool with_b) {
     }
 
     if (state.choice) {
-        log("SX: %s 检测到三选一（goodsType=%d，%zu 格），先处理", tag, state.goods_type,
+        log("AR: %s 检测到三选一（goodsType=%d，%zu 格），先处理", tag, state.goods_type,
             state.slots.size());
         dump_choice(state, tag);
         if (!do_choice(state, true, tag, nullptr)) {
@@ -4384,7 +4384,7 @@ bool a_decide(const State& state, bool with_b) {
             slot_of(state, "chess_char_6_08_a") >= 0 || slot_of(state, "chess_char_5_05_a") >= 0;
         if (has_a && s_logged_seq != state.refresh_seq) {
             s_logged_seq = state.refresh_seq;
-            log("SX: %s 远见=%d 已满 999 -> A 组不买也不卖 逻各斯 / 黍", tag, state.visi);
+            log("AR: %s 远见=%d 已满 999 -> A 组不买也不卖 逻各斯 / 黍", tag, state.visi);
         }
     }
 
@@ -4395,7 +4395,7 @@ bool a_decide(const State& state, bool with_b) {
     }
 
     if (g_loop.kind == kLoopABVisi && !with_b && g_loop.refreshes % 10 == 0) {
-        log("SX: %s 远见=%d < 150，跳过 B 组只跑 A", loop_name(g_loop.kind), state.visi);
+        log("AR: %s 远见=%d < 150，跳过 B 组只跑 A", loop_name(g_loop.kind), state.visi);
     }
     if (!visi_capped && a_try_targets(state)) return true;
     if (swire_coin_step(state)) return true;
@@ -4407,24 +4407,24 @@ bool a_decide(const State& state, bool with_b) {
 
 // 干跑用的 B 组体检表：不动作，只把每条规则的可做性打出来。
 void b_report(const State& state) {
-    log("SX: [DRY] B循环 coin=%d (>8 %s)  迅捷=%d 灵巧=%d", state.coin,
+    log("AR: [DRY] B循环 coin=%d (>8 %s)  迅捷=%d 灵巧=%d", state.coin,
         state.coin > 8 ? "yes" : "no", state.swift, state.skillful);
-    log("SX: [DRY] 1. 锏        商店=%s 已有精锐锏=%d", slot_of(state, "chess_char_6_14_a") >= 0 ? "有" : "无",
+    log("AR: [DRY] 1. 锏        商店=%s 已有精锐锏=%d", slot_of(state, "chess_char_6_14_a") >= 0 ? "有" : "无",
         count_id(state, "chess_char_6_14_b"));
     const int viv_total =
         count_id(state, "chess_char_5_11_a") + count_id(state, "chess_char_5_11_b");
-    log("SX: [DRY] 2. 薇薇安娜  商店=%s 普通=%d 精锐=%d  上限=%d（有精锐就不买）",
+    log("AR: [DRY] 2. 薇薇安娜  商店=%s 普通=%d 精锐=%d  上限=%d（有精锐就不买）",
         slot_of(state, "chess_char_5_11_a") >= 0 ? "有" : "无",
         count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"),
         g_viv_limit.load());
     (void)viv_total;
-    log("SX: [DRY] 3. 魔王      商店=%s 已有精锐=%d（有精锐就不买）",
+    log("AR: [DRY] 3. 魔王      商店=%s 已有精锐=%d（有精锐就不买）",
         slot_of(state, "chess_char_6_12_a") >= 0 ? "有" : "无", count_id(state, "chess_char_6_12_b"));
-    log("SX: [DRY] 4. 忍冬      迅捷 %d < 230 = %s  商店=%s  开关=%s", state.swift,
+    log("AR: [DRY] 4. 忍冬      迅捷 %d < 230 = %s  商店=%s  开关=%s", state.swift,
         state.swift >= 0 && state.swift < 230 ? "yes" : "no",
         slot_of(state, "chess_char_3_13_a") >= 0 ? "有" : "无",
         g_switch_rendong.load() ? "ON" : "OFF");
-    log("SX: [DRY] 5. 仇白      灵巧 %d < 490 = %s  商店=%s  开关=%s", state.skillful,
+    log("AR: [DRY] 5. 仇白      灵巧 %d < 490 = %s  商店=%s  开关=%s", state.skillful,
         state.skillful >= 0 && state.skillful < 490 ? "yes" : "no",
         slot_of(state, "chess_char_4_23_a") >= 0 ? "有" : "无",
         g_switch_qiubai.load() ? "ON" : "OFF");
@@ -4449,12 +4449,12 @@ void b_report(const State& state) {
         if (!unit_has(*unit, kIso)) ++miss_iso;
         if (!unit_has(*unit, kIce)) ++miss_ice;
     }
-    log("SX: [DRY] 6. 精锐薇薇安娜 %zu 个：缺变形同构体=%d 缺不融冰=%d  手里不融冰=%s  商店不融冰=%s 耶拉=%s",
+    log("AR: [DRY] 6. 精锐薇薇安娜 %zu 个：缺变形同构体=%d 缺不融冰=%d  手里不融冰=%s  商店不融冰=%s 耶拉=%s",
         find_id(state, "chess_char_5_11_b").size(), miss_iso, miss_ice,
         owns_item(state, kIce) ? "yes" : "no",
         slot_of(state, "chess_item_4_10_e_a") >= 0 ? "有" : "无",
         slot_of(state, "chess_char_3_08_a") >= 0 ? "有" : "无");
-    log("SX: [DRY] 7. 魔王装备（两个进阶可靠怀表）  魔王=%s  怀表=%d",
+    log("AR: [DRY] 7. 魔王装备（两个进阶可靠怀表）  魔王=%s  怀表=%d",
         count_id(state, "chess_char_6_12_b") ? "精锐" :
             (count_id(state, "chess_char_6_12_a") ? "普通" : "没有"),
         [&]() {
@@ -4470,9 +4470,9 @@ void b_report(const State& state) {
         static const std::vector<std::string> kRune = {"chess_item_3_07_e_a",
                                                        "chess_item_3_07_e_b"};
         if (jians.empty()) {
-            log("SX: [DRY] 9. 锏装备  没有精锐锏");
+            log("AR: [DRY] 9. 锏装备  没有精锐锏");
         } else {
-            log("SX: [DRY] 9. 锏装备  inst=%d 变形同构体=%s 奥术法阵=%s（手里有法阵=%s 商店=%s）",
+            log("AR: [DRY] 9. 锏装备  inst=%d 变形同构体=%s 奥术法阵=%s（手里有法阵=%s 商店=%s）",
                 jians.front()->inst,
                 unit_wears(state, *jians.front(), kIso) ? "已装" : "缺",
                 unit_wears(state, *jians.front(), kRune) ? "已装" : "缺",
@@ -4482,9 +4482,9 @@ void b_report(const State& state) {
                     ? "有" : "无");
         }
     }
-    log("SX: [DRY] C 刷新可用=%s (price=%d free=%d)", can_refresh(state) ? "yes" : "no",
+    log("AR: [DRY] C 刷新可用=%s (price=%d free=%d)", can_refresh(state) ? "yes" : "no",
         state.refresh_price, state.free_refresh);
-    log("SX: [DRY] 10. 锏普通=%d 精锐=%d | 薇薇安娜普通=%d 精锐=%d | 魔王普通=%d 精锐=%d  拟态=%s 通讯机=%s",
+    log("AR: [DRY] 10. 锏普通=%d 精锐=%d | 薇薇安娜普通=%d 精锐=%d | 魔王普通=%d 精锐=%d  拟态=%s 通讯机=%s",
         count_id(state, "chess_char_6_14_a"), count_id(state, "chess_char_6_14_b"),
         count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"),
         count_id(state, "chess_char_6_12_a"), count_id(state, "chess_char_6_12_b"),
@@ -4507,7 +4507,7 @@ bool jian_equip_step(const State& state) {
     if (!unit_wears(state, *jian, kIso)) {
         const int equip = free_item_of(state, kIso);
         if (equip >= 0) {
-            log("SX: %s 9. 装 变形同构体 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
+            log("AR: %s 9. 装 变形同构体 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
                 jian->inst);
             send_equip(equip, jian->inst, -1);
             ++g_loop.equips;
@@ -4519,7 +4519,7 @@ bool jian_equip_step(const State& state) {
     if (!unit_wears(state, *jian, kRune)) {
         const int equip = free_item_of(state, kRune);
         if (equip >= 0) {
-            log("SX: %s 9. 装 奥术法阵 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
+            log("AR: %s 9. 装 奥术法阵 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
                 jian->inst);
             send_equip(equip, jian->inst, -1);
             ++g_loop.equips;
@@ -4590,7 +4590,7 @@ bool iso_manage_step(const State& state) {
         char key[64];
         snprintf(key, sizeof(key), "destroy %d", victim->inst);
         if (!equip_repeat_guard(key)) return false;
-        log("SX: %s 11. 变形同构体销毁空闲的 inst=%d at (%d,%d)（总 %d 空闲 %zu 装备栏 %d/%d%s）",
+        log("AR: %s 11. 变形同构体销毁空闲的 inst=%d at (%d,%d)（总 %d 空闲 %zu 装备栏 %d/%d%s）",
             loop_name(g_loop.kind), victim->inst, p0, p1, total, free_ones.size(),
             equip_hand_used(state), equip_hand_capacity(state),
             total > 7 ? " 总数>7" : " 装备栏已满");
@@ -4618,7 +4618,7 @@ bool iso_manage_step(const State& state) {
                 char key[64];
                 snprintf(key, sizeof(key), "mimic %d", spare->inst);
                 if (!equip_repeat_guard(key)) continue;
-                log("SX: %s 11. 变形同构体空闲 %zu 颗（总 %d），把 inst=%d 临时挂到 %s inst=%d",
+                log("AR: %s 11. 变形同构体空闲 %zu 颗（总 %d），把 inst=%d 临时挂到 %s inst=%d",
                     loop_name(g_loop.kind), free_ones.size(), total, spare->inst,
                     display_name(unit->id).c_str(), unit->inst);
                 send_equip(spare->inst, unit->inst, -1);
@@ -4666,7 +4666,7 @@ bool mimic_merge_step(const State& state) {
             char key[64];
             snprintf(key, sizeof(key), "mimic %d", equip);
             if (!equip_repeat_guard(key)) continue;
-            log("SX: %s 10. %s 装 %s inst=%d -> %s inst=%d（等效第三个同名）",
+            log("AR: %s 10. %s 装 %s inst=%d -> %s inst=%d（等效第三个同名）",
                 loop_name(g_loop.kind), plan.name,
                 display_name((*plan.items)[0]).c_str(), equip, plan.name, target->inst);
             send_equip(equip, target->inst, -1);
@@ -4695,10 +4695,10 @@ bool b_rules(const State& state) {
         if (slot < 0) return false;
         if (buy_blocked_by_equip_hand(state, id, "B循环")) return false;
         if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
-        log("SX: B循环 买 %s slot=%d price=%d coin=%d  (%s)", display_name(id).c_str(), slot,
+        log("AR: B循环 买 %s slot=%d price=%d coin=%d  (%s)", display_name(id).c_str(), slot,
             slot_price_of(state, slot), state.coin, why);
         if (sell_after && !g_allow_sell.load()) {
-            log("SX: B循环 拦下：这颗买完要卖掉，但「允许卖棋」没开");
+            log("AR: B循环 拦下：这颗买完要卖掉，但「允许卖棋」没开");
             loop_finish("允许卖棋没开");
             return true;
         }
@@ -4716,7 +4716,7 @@ bool b_rules(const State& state) {
         return true;
     };
     auto equip_to = [&](int equip_inst, int target_inst, const char* item_name) -> bool {
-        log("SX: B循环 装 %s inst=%d -> 棋子 inst=%d", item_name, equip_inst, target_inst);
+        log("AR: B循环 装 %s inst=%d -> 棋子 inst=%d", item_name, equip_inst, target_inst);
         send_equip(equip_inst, target_inst, -1);
         ++g_loop.equips;
         publish_loop("装备中", "");
@@ -4820,7 +4820,7 @@ bool b_rules(const State& state) {
                 if (!unit_has(*unit, kIce)) need_ice = true;
             }
             if (need_iso || need_ice) {
-                log("SX: B循环 6. 精锐薇薇安娜 %zu 个：缺变形同构体=%s 缺不融冰=%s", vivs.size(),
+                log("AR: B循环 6. 精锐薇薇安娜 %zu 个：缺变形同构体=%s 缺不融冰=%s", vivs.size(),
                     need_iso ? "yes" : "no", need_ice ? "yes" : "no");
                 if (need_iso) {
                     const int equip = free_instance(kIso);
@@ -4882,7 +4882,7 @@ bool b_rules(const State& state) {
                             char key[64];
                             snprintf(key, sizeof(key), "stash %d", item.inst);
                             if (!equip_repeat_guard(key)) continue;
-                            log("SX: %s 6b 多余不融冰 inst=%d 挂到 %s inst=%d",
+                            log("AR: %s 6b 多余不融冰 inst=%d 挂到 %s inst=%d",
                                 loop_name(g_loop.kind), item.inst,
                                 display_name(unit->id).c_str(), unit->inst);
                             send_equip(item.inst, unit->inst, -1);
@@ -4914,7 +4914,7 @@ bool b_rules(const State& state) {
                         snprintf(key, sizeof(key), "destroy %d", victim->inst);
                         if (pos_of_inst(state, victim->inst, &p0, &p1) &&
                             equip_repeat_guard(key)) {
-                            log("SX: %s 6b 装备栏满 %d/%d，销毁多余不融冰 inst=%d at (%d,%d)",
+                            log("AR: %s 6b 装备栏满 %d/%d，销毁多余不融冰 inst=%d at (%d,%d)",
                                 loop_name(g_loop.kind), equip_hand_used(state),
                                 equip_hand_capacity(state), victim->inst, p0, p1);
                             send_sell_xy(p0, p1);
@@ -4944,11 +4944,11 @@ bool b_rules(const State& state) {
                 if (worn < 2) {
                     if (equip_slot_full(*mosha)) {
                         if (g_loop.refreshes % 5 == 0) {
-                            log("SX: B循环 7. 魔王 inst=%d 装备槽已满 (%zu 件)，可靠怀表 %d/2 装不上",
+                            log("AR: B循环 7. 魔王 inst=%d 装备槽已满 (%zu 件)，可靠怀表 %d/2 装不上",
                                 mosha->inst, mosha->slots.size(), worn);
                         }
                     } else {
-                        log("SX: B循环 7. 魔王 inst=%d 缺可靠怀表（进阶）%d/2", mosha->inst, worn);
+                        log("AR: B循环 7. 魔王 inst=%d 缺可靠怀表（进阶）%d/2", mosha->inst, worn);
                         const int equip = free_instance(kWatch);
                         if (equip >= 0) {
                             char key[64];
@@ -4971,13 +4971,13 @@ bool b_rules(const State& state) {
         }
     }
     if (state.coin <= 8 && g_loop.refreshes % 5 == 0) {
-        log("SX: %s coin=%d 不足 9，B 组不买（装备/清理照常）", loop_name(g_loop.kind), state.coin);
+        log("AR: %s coin=%d 不足 9，B 组不买（装备/清理照常）", loop_name(g_loop.kind), state.coin);
     }
 
     // 8. 谢拉格 >= 100 且未激活：把 锏 / 魔王 / 哈洛德 放上场刷不融冰
     if (state.kjerag >= 100 && !state.kjerag_active) {
         if (g_loop.refreshes % 5 == 0) {
-            log("SX: %s 谢拉格层数 %d 未激活，尝试把 锏/魔王/哈洛德 放上场", loop_name(g_loop.kind),
+            log("AR: %s 谢拉格层数 %d 未激活，尝试把 锏/魔王/哈洛德 放上场", loop_name(g_loop.kind),
                 state.kjerag);
         }
         if (kjerag_step(state)) return true;
@@ -5001,7 +5001,7 @@ bool b_decide(const State& state) {
         return true;
     }
     if (state.choice) {
-        log("SX: %s 检测到三选一（goodsType=%d，%zu 格），先处理", tag, state.goods_type,
+        log("AR: %s 检测到三选一（goodsType=%d，%zu 格），先处理", tag, state.goods_type,
             state.slots.size());
         dump_choice(state, tag);
         if (!do_choice(state, true, tag, nullptr)) {
@@ -5048,13 +5048,13 @@ void loop_tick(const State& state) {
         g_loop.wait_kind = 0;
         g_loop.last_action = now;
         if (g_loop.pending_sell_newest) {
-            log("SX: %s 把这颗刚买的卖掉", loop_name(g_loop.kind));
+            log("AR: %s 把这颗刚买的卖掉", loop_name(g_loop.kind));
             if (sell_newest_unit(state, loop_name(g_loop.kind), g_live.load())) {
                 ++g_loop.sells;
                 publish_loop("卖完，准备下一轮", "");
             }
         } else {
-            log("SX: %s 这颗留着", loop_name(g_loop.kind));
+            log("AR: %s 这颗留着", loop_name(g_loop.kind));
         }
         g_loop.pending_base.clear();
         g_loop.pending_sell_newest = false;
@@ -5094,7 +5094,7 @@ void post_buy_tick(const State& state) {
     const ULONGLONG now = GetTickCount64();
     if (g_watch.active) {
         if (now > g_post_buy.deadline) {
-            log("SX: %s 回包超时，放弃后续动作", g_post_buy.label.c_str());
+            log("AR: %s 回包超时，放弃后续动作", g_post_buy.label.c_str());
             g_watch.active = false;
             post_buy_finish();
         }
@@ -5105,23 +5105,23 @@ void post_buy_tick(const State& state) {
     const char* label = g_post_buy.label.c_str();
 
     if (!g_post_buy.sell_after) {
-        log("SX: %s 完成（命中目标，保留）", label);
+        log("AR: %s 完成（命中目标，保留）", label);
         post_buy_finish();
         return;
     }
 
     if (!g_allow_sell.load()) {
-        log("SX: %s 需要卖掉刚买的那颗，但「允许卖棋」没开，请手动卖掉", label);
+        log("AR: %s 需要卖掉刚买的那颗，但「允许卖棋」没开，请手动卖掉", label);
     } else {
         sell_newest_unit(state, label, live);
     }
     post_buy_finish();
 }
 
-// 文件命令通道：在框架根目录放一个 sx_cmd.txt 就能不用点按钮触发。
+// 文件命令通道：在框架根目录放一个 ar_cmd.txt 就能不用点按钮触发。
 // 内容是一个裸 token，比如 choice / dump_shop / dump_owned / loop_start。
 void poll_flag_commands() {
-    const std::string path = root_path() + "sx_cmd.txt";
+    const std::string path = root_path() + "ar_cmd.txt";
     if (path.size() <= 2) return;
     FILE* file = nullptr;
     if (fopen_s(&file, path.c_str(), "rb") != 0 || !file) return;
@@ -5139,25 +5139,25 @@ void poll_flag_commands() {
     }
     if (body.empty()) return;
 
-    log("SX: flag command '%s'", body.c_str());
+    log("AR: flag command '%s'", body.c_str());
     if (body == "live_on" || body == "live") {
         g_live.store(true);
-        log("SX: 真实执行 -> ON");
+        log("AR: 真实执行 -> ON");
         return;
     }
     if (body == "live_off") {
         g_live.store(false);
-        log("SX: 真实执行 -> OFF（干跑）");
+        log("AR: 真实执行 -> OFF（干跑）");
         return;
     }
     if (body == "sell_on") {
         g_allow_sell.store(true);
-        log("SX: 卖棋 -> 允许");
+        log("AR: 卖棋 -> 允许");
         return;
     }
     if (body == "sell_off") {
         g_allow_sell.store(false);
-        log("SX: 卖棋 -> 禁止");
+        log("AR: 卖棋 -> 禁止");
         return;
     }
     if (body.rfind("legal", 0) == 0) {
@@ -5261,14 +5261,14 @@ void poll_flag_commands() {
         if (body == "track_off") {
             g_track_inst.store(0);
             g_track_have = false;
-            log("SX: TRACK 关闭");
+            log("AR: TRACK 关闭");
             return;
         }
         const size_t eq = body.find('=');
         const int inst = eq == std::string::npos ? 0 : atoi(body.c_str() + eq + 1);
         g_track_inst.store(inst);
         g_track_have = false;
-        log("SX: TRACK 开始追踪 inst=%d", inst);
+        log("AR: TRACK 开始追踪 inst=%d", inst);
         return;
     }
     if (body == "loop_start" || body == "loop_a") {
@@ -5342,13 +5342,13 @@ void on_global_update(void* self, void* method) {
             }
         }
     } catch (const std::exception& error) {
-        log("SX: tick error: %s", error.what());
+        log("AR: tick error: %s", error.what());
     } catch (...) {
-        log("SX: tick error: unknown");
+        log("AR: tick error: unknown");
     }
     g_busy.store(false);
     const unsigned index = ++g_tick_count;
-    if (index % 60 == 0) log("SX: alive tick=%u", index);
+    if (index % 60 == 0) log("AR: alive tick=%u", index);
 }
 
 void install_hook() {
@@ -5358,25 +5358,25 @@ void install_hook() {
         void* method = g_runtime.method(klass, "Update", 0);
         void* target = entry_point(method);
         if (!ark::il2cpp::is_executable(target)) {
-            log("SX: hook target not executable");
+            log("AR: hook target not executable");
             return;
         }
         void* original = nullptr;
         const std::uint64_t id = g_host->create_native_hook(
             g_host->owner, target, reinterpret_cast<void*>(&on_global_update), &original);
         if (!id) {
-            log("SX: create_native_hook failed（别的插件可能已经钩住这里，先关掉其他钩同回调的插件再试）");
+            log("AR: create_native_hook failed（别的插件可能已经钩住这里，先关掉其他钩同回调的插件再试）");
             return;
         }
         g_original_update = reinterpret_cast<InstanceUpdate>(original);
         if (!g_host->enable_native_hook(g_host->owner, id, true)) {
-            log("SX: enable_native_hook failed");
+            log("AR: enable_native_hook failed");
             return;
         }
         g_hook = id;
-        log("SX: hook installed");
+        log("AR: hook installed");
     } catch (const std::exception& error) {
-        log("SX: hook install error: %s", error.what());
+        log("AR: hook install error: %s", error.what());
     }
 }
 
@@ -5389,9 +5389,9 @@ void tick(void*, const ArkFrameV1*) {
         try {
             g_runtime.initialize();
             g_runtime_ready = true;
-            log("SX: IL2CPP runtime ready");
+            log("AR: IL2CPP runtime ready");
         } catch (const std::exception& error) {
-            log("SX: runtime not ready: %s", error.what());
+            log("AR: runtime not ready: %s", error.what());
             return;
         }
     }
@@ -5440,19 +5440,19 @@ void draw(void*, const ArkFrameV1* frame) {
 
     ImGui::SetCurrentContext(static_cast<ImGuiContext*>(frame->imgui_context));
     ImGui::SetNextWindowSize(ImVec2(760, 820), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Sanxing Lab", nullptr)) {
+    if (!ImGui::Begin("AutoReverse 自动倒转", nullptr)) {
         ImGui::End();
         return;
     }
 
     const State state = state_copy();
 
-    ImGui::Text("Sanxing Lab %s   %s   %s", kVersion, g_hook ? "hooked" : "NO HOOK",
+    ImGui::Text("AutoReverse %s   %s   %s", kVersion, g_hook ? "hooked" : "NO HOOK",
                 state.in_mode ? "in AutoChess" : "not in mode");
     bool live = g_live.load();
     if (ImGui::Checkbox("真实执行", &live)) {
         g_live.store(live);
-        log("SX: 真实执行 -> %s", live ? "ON（会真的发送请求）" : "OFF（只打日志）");
+        log("AR: 真实执行 -> %s", live ? "ON（会真的发送请求）" : "OFF（只打日志）");
     }
     ImGui::SameLine();
     ImGui::TextColored(live ? ImVec4(1, 0.35f, 0.35f, 1) : ImVec4(0.35f, 1, 0.5f, 1), "%s",
@@ -5532,25 +5532,25 @@ void draw(void*, const ArkFrameV1* frame) {
         bool allow_sell = g_allow_sell.load();
         if (ImGui::Checkbox("允许卖棋", &allow_sell)) {
             g_allow_sell.store(allow_sell);
-            log("SX: 卖棋 -> %s", allow_sell ? "允许" : "禁止");
+            log("AR: 卖棋 -> %s", allow_sell ? "允许" : "禁止");
         }
         ImGui::SameLine();
         bool sw_rendong = g_switch_rendong.load();
         if (ImGui::Checkbox("4. 忍冬", &sw_rendong)) {
             g_switch_rendong.store(sw_rendong);
-            log("SX: 开关 忍冬 -> %s", sw_rendong ? "ON" : "OFF");
+            log("AR: 开关 忍冬 -> %s", sw_rendong ? "ON" : "OFF");
         }
         ImGui::SameLine();
         bool sw_qiubai = g_switch_qiubai.load();
         if (ImGui::Checkbox("5. 仇白", &sw_qiubai)) {
             g_switch_qiubai.store(sw_qiubai);
-            log("SX: 开关 仇白 -> %s", sw_qiubai ? "ON" : "OFF");
+            log("AR: 开关 仇白 -> %s", sw_qiubai ? "ON" : "OFF");
         }
         ImGui::SameLine();
         bool sw_swire = g_switch_swire.load();
         if (ImGui::Checkbox("A诗怀雅", &sw_swire)) {
             g_switch_swire.store(sw_swire);
-            log("SX: 开关 诗怀雅 -> %s", sw_swire ? "ON" : "OFF");
+            log("AR: 开关 诗怀雅 -> %s", sw_swire ? "ON" : "OFF");
         }
         ImGui::TextUnformatted("切换点");
         ImGui::SameLine();
@@ -5560,7 +5560,7 @@ void draw(void*, const ArkFrameV1* frame) {
             if (switch_sec < 0) switch_sec = 0;
             if (switch_sec > 600) switch_sec = 600;
             g_pair_switch_sec.store(switch_sec);
-            log("SX: 锏/逻各斯 切换点 -> %d 秒", switch_sec);
+            log("AR: 锏/逻各斯 切换点 -> %d 秒", switch_sec);
         }
         ImGui::SameLine();
         ImGui::TextUnformatted("薇薇安娜上限");
@@ -5573,7 +5573,7 @@ void draw(void*, const ArkFrameV1* frame) {
             ImGui::SetNextItemWidth(110);
             if (ImGui::Combo("##vivlimit", &viv_limit, kVivLimits, 3)) {
                 g_viv_limit.store(viv_limit + 1);
-                log("SX: 薇薇安娜上限 -> %d 个", viv_limit + 1);
+                log("AR: 薇薇安娜上限 -> %d 个", viv_limit + 1);
             }
         }
         ImGui::TextColored(loop.running ? ImVec4(0.4f, 1, 0.5f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
@@ -5793,14 +5793,14 @@ ARK_EXPORT bool ark_plugin_initialize(const ArkPluginApiV1* api) {
         return false;
     }
     g_host = api;
-    log("SX: initialize (abi=%u imgui=%u)", api->abi_version, api->imgui_version);
+    log("AR: initialize (abi=%u imgui=%u)", api->abi_version, api->imgui_version);
     load_meta();
     if (!api->on_frame(api->owner, &tick, nullptr)) {
-        log("SX: on_frame registration failed");
+        log("AR: on_frame registration failed");
         return false;
     }
     if (api->on_draw && !api->on_draw(api->owner, &draw, nullptr)) {
-        log("SX: on_draw registration failed");
+        log("AR: on_draw registration failed");
     }
     return true;
 }
@@ -5817,7 +5817,7 @@ ARK_EXPORT bool ark_plugin_shutdown() {
     }
     g_original_update = nullptr;
     g_binding = {};
-    log("SX: shutdown");
+    log("AR: shutdown");
     g_host = nullptr;
     return true;
 }

@@ -2,10 +2,10 @@
 #
 # Ships release artifacts only: no game data (*.csv), no sources, no build junk.
 #   .\scripts\package.ps1
-#   .\scripts\package.ps1 -Zip .\dist\sanxingLab-0.2.0-win-x64.zip
+#   .\scripts\package.ps1 -Zip .\dist\AutoReverse-1.0.0-win-x64.zip
 [CmdletBinding()]
 param(
-    [string]$Dll = 'dist\plugins\sanxingLab.dll',
+    [string]$Dll = 'dist\plugins\AutoReverse.dll',
     [string]$Zip
 )
 
@@ -13,10 +13,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Version = '0.2.0'   # keep in sync with kVersion in src\sanxing.cpp and CHANGELOG top
+$Version = '1.0.0'   # keep in sync with kVersion in src\autoreverse.cpp and CHANGELOG top
 
 if (-not $Zip) {
-    $Zip = Join-Path $Root ("dist\sanxingLab-{0}-win-x64.zip" -f $Version)
+    $Zip = Join-Path $Root ("dist\AutoReverse-{0}-win-x64.zip" -f $Version)
 }
 if (-not [IO.Path]::IsPathRooted($Zip)) { $Zip = Join-Path (Get-Location) $Zip }
 if (-not [IO.Path]::IsPathRooted($Dll)) { $Dll = Join-Path (Get-Location) $Dll }
@@ -27,8 +27,8 @@ if (-not (Test-Path -LiteralPath $Dll)) {
     throw "DLL not found: $Dll (run .\build.ps1 first)"
 }
 
-$Stage = Join-Path ([IO.Path]::GetTempPath()) ("sanxinglab-pack-" + [guid]::NewGuid().ToString('N'))
-$Pkg = Join-Path $Stage 'sanxingLab'
+$Stage = Join-Path ([IO.Path]::GetTempPath()) ("autoreverse-pack-" + [guid]::NewGuid().ToString('N'))
+$Pkg = Join-Path $Stage 'AutoReverse'
 New-Item -ItemType Directory -Path (Join-Path $Pkg 'docs') -Force | Out-Null
 
 function Copy-Into([string]$Relative) {
@@ -42,7 +42,7 @@ function Copy-Into([string]$Relative) {
     Copy-Item -LiteralPath $from -Destination $to -Force
 }
 
-Copy-Item -LiteralPath $Dll -Destination (Join-Path $Pkg 'sanxingLab.dll') -Force
+Copy-Item -LiteralPath $Dll -Destination (Join-Path $Pkg 'AutoReverse.dll') -Force
 Copy-Into 'README.md'
 Copy-Into 'LICENSE'
 Copy-Into 'THIRD-PARTY-NOTICES.md'

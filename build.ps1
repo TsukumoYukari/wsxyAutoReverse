@@ -1,4 +1,4 @@
-# Build SanxingLab (x64, GNU ABI, Zig/Clang).
+# Build AutoReverse (x64, GNU ABI, Zig/Clang).
 #
 # Inputs:
 #   -ArkSdk    Path to an ArkFramework checkout (provides include\ark\plugin.h,
@@ -7,7 +7,7 @@
 #   -CompileOnly  Compile to object files only; skips link (used by CI, which has
 #              no ArkImGui import library).
 #
-# Output: <OutDirectory>\plugins\sanxingLab.dll
+# Output: <OutDirectory>\plugins\AutoReverse.dll
 [CmdletBinding()]
 param(
     [string]$Zig,
@@ -87,7 +87,7 @@ $CxxFlags = @('-std=c++20', '-DNOMINMAX', '-DUNICODE', '-D_UNICODE', '-DWIN32_LE
 
 $objects = @()
 $index = 0
-foreach ($source in @((Join-Path $Root 'src\sanxing.cpp'),
+foreach ($source in @((Join-Path $Root 'src\autoreverse.cpp'),
                       (Join-Path $CommonDir 'il2cpp_runtime.cpp'))) {
     $index++
     $object = Join-Path $ObjDir ("{0}_{1}.o" -f [IO.Path]::GetFileNameWithoutExtension($source), $index)
@@ -132,7 +132,7 @@ Or point at an existing file:  -ArkImGuiLib <path\to\libArkImGui.dll.a>
 }
 $ArkImGuiLib = $localLib
 
-$output = Join-Path $PluginDir 'sanxingLab.dll'
+$output = Join-Path $PluginDir 'AutoReverse.dll'
 Write-Host "Link $output"
 & $ZigExe c++ @Target -shared @objects $ArkImGuiLib '-luser32' '-o' $output
 if ($LASTEXITCODE -ne 0) { throw 'link failed' }

@@ -14,8 +14,8 @@
 *.exp
 
 # Runtime artifacts written next to the framework
-/sanxing_step.txt
-/sx_cmd.txt
+/ar_step.txt
+/ar_cmd.txt
 /logs/
 /exports/
 /cache/

@@ -3,7 +3,7 @@
 
 The plugin does NOT need this file: display names come from an embedded table
 (43 ids). chess_names.csv is an optional override — drop it next to the
-framework exe (same folder as sx_cmd.txt) and it takes precedence.
+framework exe (same folder as ar_cmd.txt) and it takes precedence.
 
 Use it when a new game version adds / renumbers chess pieces.
 

@@ -8,7 +8,7 @@
 游戏进程
 ├─ ArkFramework.dll            宿主：插件加载、生命周期、共享 ImGui 浮层、原生钩子
 ├─ ArkImGui.dll                共享 ImGui 实现（插件不得自带另一份）
-└─ plugins\sanxingLab.dll      本插件
+└─ plugins\AutoReverse.dll      本插件
    ├─ on_frame                 每 100 ms 一次：状态重读、循环推进、命令消费
    ├─ on_draw                  仅在浮层可见时：绘制界面
    └─ native hook               detour GlobalInitializerAndUpdater.Update
@@ -154,7 +154,7 @@ _CheckChessBuildable(inst, cell, out adjusted)
 
 ## 六、看门狗
 
-每次危险托管调用之前，把调用写成一行到框架根目录的 `sanxing_step.txt`，
+每次危险托管调用之前，把调用写成一行到框架根目录的 `ar_step.txt`，
 调用完成后写回 `idle`。
 
 ```text

@@ -5,7 +5,7 @@
 ## 一、文件
 
 ```text
-src\sanxing.cpp        全部逻辑，单 TU，约 5200 行
+src\autoreverse.cpp        全部逻辑，单 TU，约 5200 行
 build.ps1              Zig/Clang 构建
 ```
 
@@ -36,8 +36,8 @@ build.ps1              Zig/Clang 构建
 
 ## 三、加一条新规则的标准流程
 
-1. **先干跑。** 在 `b_rules` 里加分支，只写 `log("SX: [DRY] ...")`，不调任何 `send_*`。
-2. 用 `sx_cmd.txt` 写 `dump_shop` / `dump_owned` 确认读取到的数据是对的。
+1. **先干跑。** 在 `b_rules` 里加分支，只写 `log("AR: [DRY] ...")`，不调任何 `send_*`。
+2. 用 `ar_cmd.txt` 写 `dump_shop` / `dump_owned` 确认读取到的数据是对的。
 3. 上实机跑 `loop_b`，看干跑日志的判定是否和你手算的一致。
 4. 勾「真实执行」，`max 刷新` 设成 3~5，跑一小段。
 5. 验证通过后再写进 [RULES.md](RULES.md)，并在 [LIMITS.md](LIMITS.md) 标明验证状态。
@@ -48,8 +48,8 @@ build.ps1              Zig/Clang 构建
 
 | 手段 | 用途 |
 |---|---|
-| `sanxing_step.txt` | 游戏卡死时，停在哪句就是哪句出问题 |
-| `sx_cmd.txt` 写 `dump_owned` | 持有 + 装备 + 槽位 |
+| `ar_step.txt` | 游戏卡死时，停在哪句就是哪句出问题 |
+| `ar_cmd.txt` 写 `dump_owned` | 持有 + 装备 + 槽位 |
 | `dump_positions` | 每个单位的 packed 与解出的坐标 |
 | `maps` / `right` | 场地矩形与逐格归属 |
 | `legal=<inst>` | 用 `out` 判据扫合法落点 |
@@ -97,9 +97,9 @@ equip 防重发 1200 ms        同一条装备规则的重发间隔
 发版流程：
 
 ```powershell
-.\build.ps1 -ArkSdk <sdk>        # dist\plugins\sanxingLab.dll
-.\scripts\package.ps1           # dist\sanxingLab-0.2.0-win-x64.zip
-git tag -a v0.2.0 -m "..."      # 打 tag → 推 tag → Release 挂 zip
+.\build.ps1 -ArkSdk <sdk>        # dist\plugins\AutoReverse.dll
+.\scripts\package.ps1           # dist\AutoReverse-1.0.0-win-x64.zip
+git tag -a v1.0.0 -m "..."      # 打 tag → 推 tag → Release 挂 zip
 ```
 
 zip 里只该有 DLL + 文档；`scripts\package.ps1` 会自己拦住混进来的 `*.csv` / `*.cpp`。

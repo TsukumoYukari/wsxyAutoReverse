@@ -1,8 +1,23 @@
 # 变更记录
 
-## 0.2.0 — 2026-12-15
+## 1.0.0 — 2026-12-15
 
-### 变更
+首个正式版。相对未发布的 0.2.0：项目更名 + 版本号 0.2.0 → 1.0.0。
+
+### 更名（SanxingLab → AutoReverse / 自动倒转）
+
+```text
+项目名      SanxingLab         → AutoReverse（中文名「自动倒转」）
+插件 DLL    sanxingLab.dll     → AutoReverse.dll
+源码        src\sanxing.cpp    → src\autoreverse.cpp
+日志前缀    SanxingLab:   → AutoReverse:   （框架前缀跟着插件名走）
+日志行前缀  SX:           → AR:
+文件命令    sx_cmd.txt         → ar_cmd.txt
+看门狗      sanxing_step.txt   → ar_step.txt
+Release 包  AutoReverse-1.0.0-win-x64.zip
+```
+
+### 功能
 
 - **A 组新增诗怀雅**（`chess_char_3_27_a`，1202 更新后加入）：买下来立刻卖掉，赚「获得时」
   给的盟约之币；装备栏里空闲的盟约之币全部挂到任意还有装备槽的干员身上。
@@ -22,7 +37,7 @@
 - 薇薇安娜持有上限改为界面下拉（1~3，默认 1）：普通 + 精锐合计达到上限就不再买，
   B 组规则 2 与单步按钮共用同一个值；「切换点」输入框加宽到 110 px。
 - **不再需要 `chess_names.csv`。** 显示名改为内嵌表（28 条条目 → 43 个 id），CSV 变为可选覆盖。
-  缺失时日志打 `SX: chess_names.csv 不存在，使用内嵌名表（不影响规则判定）`。
+  缺失时日志打 `AR: chess_names.csv 不存在，使用内嵌名表（不影响规则判定）`。
 - 精锐判定改为纯编号规律 `chess_char_*_a -> _b`（实测 204/204 条升级链接全部符合），
   不再依赖 CSV 的 `upgradeChess` 列。
 - `is_elite_id()` 拆分为 `is_char_elite()`，只对干员生效。
@@ -32,13 +47,9 @@
 - 元数据结构精简：移除从未被读取的 `kind` / `price` / `bond` / `elite` 字段。
 - 构建脚本改为独立仓库形态：新增 `-ArkSdk` / `-ArkImGuiLib` / `-CompileOnly` 参数，
   移除对 `shop-lab` / `wsxy-sandbox` / `sandbox-probe` 本地构建残留的依赖。
-- 源码加 SPDX 头；版本号 0.1.0 → 0.2.0。
-
-### 未变
-
-- 规则逻辑、时序常数、界面与命令集均无行为变更。
+- 源码加 SPDX 头。
 
 ## 0.1.0
 
 - 首个可用版本：A / B / AB / ABV 四套循环、三选一处理、精锐部署与对调、
-  装备编排、位置表、文件命令通道、`sanxing_step.txt` 看门狗。
+  装备编排、位置表、文件命令通道、`ar_step.txt` 看门狗。

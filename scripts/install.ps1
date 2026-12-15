@@ -1,11 +1,11 @@
-# Deploy sanxingLab.dll into an ArkFramework installation.
+# Deploy AutoReverse.dll into an ArkFramework installation.
 #
 # Copies the built DLL into <Framework>\plugins\ and refreshes its write time.
 # Refreshing the timestamp is required: Copy-Item preserves the source mtime and
 # the framework's hot-reload watcher would otherwise see "no change".
 #
 #   .\install.ps1 -FrameworkDir 'C:\Games\ArkFramework'
-#   .\install.ps1 -FrameworkDir 'C:\Games\ArkFramework' -Dll .\dist\plugins\sanxingLab.dll
+#   .\install.ps1 -FrameworkDir 'C:\Games\ArkFramework' -Dll .\dist\plugins\AutoReverse.dll
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
@@ -18,7 +18,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Root = Split-Path -Parent $PSScriptRoot
-if (-not $Dll) { $Dll = Join-Path $Root 'dist\plugins\sanxingLab.dll' }
+if (-not $Dll) { $Dll = Join-Path $Root 'dist\plugins\AutoReverse.dll' }
 
 if (-not (Test-Path -LiteralPath $Dll)) {
     throw "Plugin DLL not found: $Dll (run .\build.ps1 first)"
@@ -33,7 +33,7 @@ if (-not (Test-Path -LiteralPath $pluginDir)) {
     Write-Host "Created $pluginDir"
 }
 
-$target = Join-Path $pluginDir 'sanxingLab.dll'
+$target = Join-Path $pluginDir 'AutoReverse.dll'
 Copy-Item -LiteralPath $Dll -Destination $target -Force
 (Get-Item -LiteralPath $target).LastWriteTime = Get-Date
 
@@ -47,7 +47,7 @@ Write-Host ""
 Write-Host "Next: start the game, then enable 'reload on file change' in the"
 Write-Host "framework UI. That checkbox is per session and resets to OFF on restart."
 Write-Host "Verify with the framework log:"
-Write-Host "    SX: initialize (abi=1 imgui=19191)"
-Write-Host "    SX: builtin names 43 ids"
-Write-Host "    SX: binding ok ... sell=yes"
-Write-Host "    SX: hook installed"
+Write-Host "    AR: initialize (abi=1 imgui=19191)"
+Write-Host "    AR: builtin names 43 ids"
+Write-Host "    AR: binding ok ... sell=yes"
+Write-Host "    AR: hook installed"

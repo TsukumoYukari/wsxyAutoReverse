@@ -17,25 +17,25 @@ DLL SHA256：
 ## 一、加载
 
 ```text
-[ ] 干净环境：把 sanxingLab.dll 放进 plugins\，无 chess_names.csv
-[ ] 日志出现 SX: initialize (abi=1 imgui=19191)
-[ ] 日志出现 SX: builtin names 43 ids
-[ ] 日志出现 SX: chess_names.csv 不存在，使用内嵌名表（不影响规则判定）
-[ ] 日志出现 SX: binding ok ... sell=yes
-[ ] 日志出现 SX: hook installed
-[ ] 界面上能看到 Sanxing Lab 页面，标题版本号是 0.2.0
+[ ] 干净环境：把 AutoReverse.dll 放进 plugins\，无 chess_names.csv
+[ ] 日志出现 AR: initialize (abi=1 imgui=19191)
+[ ] 日志出现 AR: builtin names 43 ids
+[ ] 日志出现 AR: chess_names.csv 不存在，使用内嵌名表（不影响规则判定）
+[ ] 日志出现 AR: binding ok ... sell=yes
+[ ] 日志出现 AR: hook installed
+[ ] 界面上能看到 AutoReverse 页面，标题版本号是 1.0.0
 [ ] 界面里显示的是中文名（逻各斯 / 黍 / 锏），不是裸 ID
 ```
 
 ## 二、只读
 
 ```text
-[ ] sx_cmd.txt 写 state    → 摘要里 in_mode / areaType / 羁绊 / 剩余时间 都有值
-[ ] sx_cmd.txt 写 dump_shop    → 5 格商店，id 与 price 正常
-[ ] sx_cmd.txt 写 dump_owned   → 持有列表与游戏内一致
-[ ] sx_cmd.txt 写 dump_positions → 每个单位解出坐标，备战席坐标在 (15,0..9)
-[ ] sx_cmd.txt 写 bonds        → 迅捷 / 灵巧 层数与游戏内数值一致
-[ ] sx_cmd.txt 写 time         → 剩余时间与界面倒计时对得上（误差 < 2 s）
+[ ] ar_cmd.txt 写 state    → 摘要里 in_mode / areaType / 羁绊 / 剩余时间 都有值
+[ ] ar_cmd.txt 写 dump_shop    → 5 格商店，id 与 price 正常
+[ ] ar_cmd.txt 写 dump_owned   → 持有列表与游戏内一致
+[ ] ar_cmd.txt 写 dump_positions → 每个单位解出坐标，备战席坐标在 (15,0..9)
+[ ] ar_cmd.txt 写 bonds        → 迅捷 / 灵巧 层数与游戏内数值一致
+[ ] ar_cmd.txt 写 time         → 剩余时间与界面倒计时对得上（误差 < 2 s）
 ```
 
 ## 三、干跑（DRY）
@@ -55,7 +55,7 @@ DLL SHA256：
 [ ] 刷新计数正确增长，到上限自动停
 [ ] 勾「允许卖棋」，验证一次精锐成对卖出
 [ ] 循环中点「停止循环」→ 立即停，不再发任何请求
-[ ] sanxing_step.txt 在动作结束后回到 idle
+[ ] ar_step.txt 在动作结束后回到 idle
 ```
 
 ## 五、移动与部署
@@ -88,8 +88,8 @@ DLL SHA256：
 ## 八、发布包
 
 ```text
-[ ] .\scripts\package.ps1 跑通，产出 dist\sanxingLab-<版本>-win-x64.zip
-[ ] zip 只含：sanxingLab.dll / README.md / LICENSE / THIRD-PARTY-NOTICES.md /
+[ ] .\scripts\package.ps1 跑通，产出 dist\AutoReverse-<版本>-win-x64.zip
+[ ] zip 只含：AutoReverse.dll / README.md / LICENSE / THIRD-PARTY-NOTICES.md /
     CHANGELOG.md / docs\LIMITS.md / docs\RULES.md
 [ ] zip 内无任何 *.csv / *.cpp / *.o
 [ ] 仓库 git ls-files 无 *.csv / *.dll / *.o

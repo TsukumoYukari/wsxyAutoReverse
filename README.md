@@ -1,4 +1,4 @@
-# SanxingLab
+# AutoReverse（自动倒转）
 
 《明日方舟》PC 客户端**卫戍协议（AutoChess）**模式的原生插件。在游戏内提供一个调试台：
 读取商店 / 持有 / 场上位置 / 羁绊 / 剩余时间，执行买、卖、装备、移动，并可选地按预设规则循环跑。
@@ -27,7 +27,7 @@ ReqShopRefresh() / ReqShopUpgrade() 刷新 / 升商店等级
 
 - 用宿主提供的 `create_native_hook` 挂 **4 个原生钩子**，并 detour `GlobalInitializerAndUpdater.Update` 把工作放到游戏线程上跑；
 - 按**固定内存偏移**读取游戏内部结构（见下方「内存读取」）；
-- 在框架根目录写 `sanxing_step.txt`（崩溃时用于定位卡在哪一句）和读取 `sx_cmd.txt`（文件命令通道）。
+- 在框架根目录写 `ar_step.txt`（崩溃时用于定位卡在哪一句）和读取 `ar_cmd.txt`（文件命令通道）。
 
 **不做的**：不注入代码到新进程、不改网络包、不解密通信、不写游戏文件、不修改账号数据。
 
@@ -64,8 +64,8 @@ ReqShopRefresh() / ReqShopUpgrade() 刷新 / 升商店等级
 
 ```text
 1. 装好 ArkFramework，确认 ArkFrameworkLoader.exe 能正常加载
-2. 把 sanxingLab.dll 复制到框架目录的 plugins\ 下
-3. 启动游戏 → 加载框架 → 界面里出现 Sanxing Lab 页面
+2. 把 AutoReverse.dll 复制到框架目录的 plugins\ 下
+3. 启动游戏 → 加载框架 → 界面里出现 AutoReverse 页面
 ```
 
 ### 方式二：自己编
@@ -74,8 +74,8 @@ ReqShopRefresh() / ReqShopUpgrade() 刷新 / 升商店等级
 git clone https://github.com/wuyu8512/ArkFramework.git sdk
 cd sdk; .\build.ps1            # 先构建框架，产出 dist\libArkImGui.dll.a
 
-cd ..\sanxing-lab
-.\build.ps1 -ArkSdk ..\sdk     # 产出 dist\plugins\sanxingLab.dll
+cd ..\AutoReverse
+.\build.ps1 -ArkSdk ..\sdk     # 产出 dist\plugins\AutoReverse.dll
 ```
 
 编译需要 Zig（`winget install zig.zig`）。如果已经有 `libArkImGui.dll.a`，可以跳过框架全量构建：
@@ -105,14 +105,14 @@ cd ..\sanxing-lab
 ## 第一次使用
 
 1. 进一局卫戍协议。
-2. 框架根目录写 `sx_cmd.txt`，内容 `state`，下一 tick 会被消费掉。
+2. 框架根目录写 `ar_cmd.txt`，内容 `state`，下一 tick 会被消费掉。
 3. 日志里应出现：
 
 ```text
-SX: initialize (abi=1 imgui=19191)
-SX: builtin names 43 ids
-SX: binding ok manager=... center=... sell=yes
-SX: hook installed
+AR: initialize (abi=1 imgui=19191)
+AR: builtin names 43 ids
+AR: binding ok manager=... center=... sell=yes
+AR: hook installed
 ```
 
 `binding ... sell=yes` 是关键：卖棋通道找到了。
@@ -164,7 +164,7 @@ A 组 / B 组的**单步按钮**，以及**商店**、**位置表**、**持有**
 
 ## 文件命令
 
-框架根目录放 `sx_cmd.txt`，内容是一个裸 token，下一 tick 被消费并删除。
+框架根目录放 `ar_cmd.txt`，内容是一个裸 token，下一 tick 被消费并删除。
 
 ```text
 state            一行摘要（含场地 / 羁绊 / 剩余时间）
@@ -205,10 +205,10 @@ loop_a / loop_b / loop_ab / loop_abv / loop_stop
 | 日志 `create_native_hook failed` | 同一目标被别的插件先占了，关掉其他钩同样回调的插件 |
 | 日志 `binding ... sell=no` | 游戏版本变了，方法名没找到，见 docs/LIMITS.md |
 | 读到全 0 / 规则全判错 | 游戏构建不是 48204，偏移失效 |
-| 游戏卡死 | 看框架根目录 `sanxing_step.txt`，停在哪个调用就是哪句出问题 |
+| 游戏卡死 | 看框架根目录 `ar_step.txt`，停在哪个调用就是哪句出问题 |
 | 循环不动 | 检查是否 DRY、`coin` 是否满足门槛、`max 刷新` 是否耗尽 |
 
-日志两处：`logs\ArkFramework.log`（带 `SanxingLab:` 前缀，持久）和窗口底部滚动区（最近 240 行）。
+日志两处：`logs\ArkFramework.log`（带 `AutoReverse:` 前缀，持久）和窗口底部滚动区（最近 240 行）。
 
 ---
 
@@ -221,7 +221,7 @@ loop_a / loop_b / loop_ab / loop_abv / loop_stop
 ## 构建与文档
 
 ```text
-src\sanxing.cpp                唯一编译单元
+src\autoreverse.cpp                唯一编译单元
 build.ps1                      Zig/Clang x64 构建
 third_party\imgui-1.91.9b\     只 vendor 了 imgui.h / imconfig.h（MIT）
 docs\ARCHITECTURE.md           安全边界与历史事故（为什么有这些铁律）
@@ -239,9 +239,9 @@ scripts\multiplayer-test.md    多人模式首跑清单（只读核对 → 干�
 发版三步：
 
 ```powershell
-.\build.ps1 -ArkSdk <sdk>      # 1. 产出 dist\plugins\sanxingLab.dll
-.\scripts\package.ps1         # 2. 产出 dist\sanxingLab-<版本>-win-x64.zip
-git tag -a v0.2.0 -m "..."    # 3. 打 tag，把 zip 挂到 Release
+.\build.ps1 -ArkSdk <sdk>      # 1. 产出 dist\plugins\AutoReverse.dll
+.\scripts\package.ps1         # 2. 产出 dist\AutoReverse-<版本>-win-x64.zip
+git tag -a v1.0.0 -m "..."    # 3. 打 tag，把 zip 挂到 Release
 ```
 
 ---
