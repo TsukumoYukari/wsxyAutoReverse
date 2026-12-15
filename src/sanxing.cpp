@@ -5493,7 +5493,6 @@ void draw(void*, const ArkFrameV1* frame) {
             g_switch_food.store(sw_food);
             log("SX: 开关 作战粮/卡涅利安 -> %s", sw_food ? "ON" : "OFF");
         }
-        ImGui::SameLine();
         ImGui::TextUnformatted("切换点");
         ImGui::SameLine();
         int switch_sec = g_pair_switch_sec.load();
