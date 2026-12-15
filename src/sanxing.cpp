@@ -2694,18 +2694,26 @@ const char* const kVisiKinds[] = {
     "chess_char_6_10",  // 妮芙
 };
 
+const char* const kVisiKeep[] = {
+    "chess_char_5_05",  // 黍
+    "chess_char_6_08",  // 逻各斯
+};
+
 struct BondKindRule {
     const char* label;
     int quota;                 // 需要几种干员才激活；0 = 不设多余线，全部保留
     const char* const* kinds;
     size_t count;
+    const char* const* keep;   // 配额超了也优先保留的种（可为 nullptr）
+    size_t keep_count;
 };
 
 const BondKindRule kBondKindRules[] = {
-    {"投资人", 3, kInvestKinds, sizeof(kInvestKinds) / sizeof(kInvestKinds[0])},
-    {"灵巧", 2, kSkillfulKinds, sizeof(kSkillfulKinds) / sizeof(kSkillfulKinds[0])},
-    {"奇迹", 2, kMiraKinds, sizeof(kMiraKinds) / sizeof(kMiraKinds[0])},
-    {"远见", 0, kVisiKinds, sizeof(kVisiKinds) / sizeof(kVisiKinds[0])},
+    {"投资人", 3, kInvestKinds, sizeof(kInvestKinds) / sizeof(kInvestKinds[0]), nullptr, 0},
+    {"灵巧", 2, kSkillfulKinds, sizeof(kSkillfulKinds) / sizeof(kSkillfulKinds[0]), nullptr, 0},
+    {"奇迹", 2, kMiraKinds, sizeof(kMiraKinds) / sizeof(kMiraKinds[0]), nullptr, 0},
+    {"远见", 2, kVisiKinds, sizeof(kVisiKinds) / sizeof(kVisiKinds[0]),
+     kVisiKeep, sizeof(kVisiKeep) / sizeof(kVisiKeep[0])},
 };
 
 std::string base_char_id(const std::string& id) {
@@ -2739,6 +2747,9 @@ bool unit_is_necessary(const State& state, const std::string& id) {
     for (const BondKindRule& rule : kBondKindRules) {
         if (!kind_in_rule(base, rule)) continue;
         if (rule.quota <= 0) return true;                              // 不设上限：全部留
+        for (size_t index = 0; index < rule.keep_count; ++index) {
+            if (base == rule.keep[index]) return true;                 // 配额超了也优先保留
+        }
         if (bond_kinds_owned(state, rule) <= rule.quota) return true;  // 还没超过激活线
     }
     return false;
@@ -3684,6 +3695,14 @@ void exec(Cmd& cmd) {
                     if (rule.quota <= 0) {
                         log("SX:   盟约 %-6s 不设上限（全部保留）  当前 %d 种", rule.label,
                             bond_kinds_owned(state, rule));
+                    } else if (rule.keep_count > 0) {
+                        std::string keep;
+                        for (size_t k = 0; k < rule.keep_count; ++k) {
+                            if (!keep.empty()) keep += "/";
+                            keep += display_name(std::string(rule.keep[k]) + "_a");
+                        }
+                        log("SX:   盟约 %-6s 需要 %d 种  当前 %d 种  优先保留 %s", rule.label,
+                            rule.quota, bond_kinds_owned(state, rule), keep.c_str());
                     } else {
                         log("SX:   盟约 %-6s 需要 %d 种  当前 %d 种", rule.label, rule.quota,
                             bond_kinds_owned(state, rule));
