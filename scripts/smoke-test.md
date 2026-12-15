@@ -88,9 +88,19 @@ DLL SHA256：
 ## 八、发布包
 
 ```text
-[ ] zip 只含：sanxingLab.dll / README.md / LICENSE / THIRD-PARTY-NOTICES.md / docs\LIMITS.md
-[ ] zip 内无任何 *.csv
+[ ] .\scripts\package.ps1 跑通，产出 dist\sanxingLab-<版本>-win-x64.zip
+[ ] zip 只含：sanxingLab.dll / README.md / LICENSE / THIRD-PARTY-NOTICES.md /
+    CHANGELOG.md / docs\LIMITS.md / docs\RULES.md
+[ ] zip 内无任何 *.csv / *.cpp / *.o
 [ ] 仓库 git ls-files 无 *.csv / *.dll / *.o
 [ ] 版本号三处一致：界面 / ArkPluginInfoV1.version / CHANGELOG 顶条
 [ ] README 里的命令表与实际命令一致
 ```
+
+## 九、0.2.0 实机记录（2026-12-15）
+
+已通过：加载 / 只读 / 干跑 / A 组真跑 / 诗怀雅 → 盟约之币 / 三选一 /
+装备编排（6b、9.、10.、11.）/ 谢拉格 8. / 可靠怀表 7. / ABV 远见 < 150 门控。
+
+仍待验证（见 [docs/LIMITS.md](../docs/LIMITS.md) 第三节）：多人模式、远见 999、
+ABV 远见 ≥ 150、装备栏满后的新拦截分支。

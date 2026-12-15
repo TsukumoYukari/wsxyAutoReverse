@@ -84,7 +84,8 @@ equip 防重发 1200 ms        同一条装备规则的重发间隔
 □ 装备槽满时用 ReqReplaceEquip 替换（现在只是跳过）
 □ 挂 _OnServerDataChanged 做事件驱动，替代 150 ms 轮询
 □ 加 ark_plugin_can_unload：循环运行中拒绝卸载
-□ 验证 ⑧ / ⑨ / ⑩ / ⑪ 四条未验规则
+□ 多人模式下核对 get_selfPlayerIndex 的座位号（scripts\multiplayer-test.md）
+□ 跑到远见 999 / ABV 远见 ≥ 150 之后那一段
 □ 确认装备槽是 2 格还是 3 格
 □ 游戏新版本发布后重做偏移表（docs/DATA.md 第六节）
 ```
@@ -92,3 +93,13 @@ equip 防重发 1200 ms        同一条装备规则的重发间隔
 ## 八、发版检查
 
 见 `scripts\smoke-test.md`。那份清单没全勾完，不要打 tag。
+
+发版流程：
+
+```powershell
+.\build.ps1 -ArkSdk <sdk>        # dist\plugins\sanxingLab.dll
+.\scripts\package.ps1           # dist\sanxingLab-0.2.0-win-x64.zip
+git tag -a v0.2.0 -m "..."      # 打 tag → 推 tag → Release 挂 zip
+```
+
+zip 里只该有 DLL + 文档；`scripts\package.ps1` 会自己拦住混进来的 `*.csv` / `*.cpp`。
