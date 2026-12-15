@@ -4036,7 +4036,7 @@ bool equip_slot_full(const ItemInfo& unit) { return unit.slots.size() >= 2; }
 //
 // 必要装备（值得占装备栏的）：
 //   变形同构体 / 谢拉格不融冰 / 迅捷作战粮 / 拟态物质 / 简易通讯机 /
-//   盟约之币 / 可靠怀表
+//   盟约之币 / 可靠怀表 / 奥术法阵 / 随身身份牌
 // 其它都算非必要装备 —— 装备栏满了、或必要装备掉在网格外（三合一退回被挤出）
 // 时先卖一件非必要装备腾位。
 
@@ -4049,6 +4049,8 @@ bool is_needed_equip_id(const std::string& id) {
         "chess_item_2_06_e_a", "chess_item_2_06_e_b",                         // 简易通讯机
         "chess_item_1_03_e_a", "chess_item_1_03_e_b",                         // 盟约之币
         "chess_item_4_11_e_a", "chess_item_4_11_e_b",                         // 可靠怀表
+        "chess_item_3_07_e_a", "chess_item_3_07_e_b",                         // 奥术法阵
+        "chess_item_1_04_e_a", "chess_item_1_04_e_b",                         // 随身身份牌
     };
     for (const std::string& wanted : kNeeded) {
         if (id == wanted) return true;
