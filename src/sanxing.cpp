@@ -3678,6 +3678,21 @@ void exec(Cmd& cmd) {
             } else if (cmd.arg == "bonds") {
                 log("SX: bonds 迅捷(swiftShip)=%d 灵巧(skillfulShip)=%d", state.swift,
                     state.skillful);
+            } else if (cmd.arg == "need") {
+                log("SX: ---- 必要干员判定（核心 + 盟约激活）----");
+                for (const BondKindRule& rule : kBondKindRules) {
+                    if (rule.quota <= 0) {
+                        log("SX:   盟约 %-6s 不设上限（全部保留）  当前 %d 种", rule.label,
+                            bond_kinds_owned(state, rule));
+                    } else {
+                        log("SX:   盟约 %-6s 需要 %d 种  当前 %d 种", rule.label, rule.quota,
+                            bond_kinds_owned(state, rule));
+                    }
+                }
+                for (const ItemInfo& unit : state.chars) {
+                    log("SX:   %-16s %-24s %s", display_name(unit.id).c_str(), unit.id.c_str(),
+                        unit_is_necessary(state, unit.id) ? "必要" : "可卖");
+                }
             } else if (cmd.arg == "state") {
                 log("SX: state in_mode=%s coin=%d level=%d round=%d chars=%zu equips=%zu pos=%zu(%s)",
                     state.in_mode ? "yes" : "no", state.coin, state.level, state.round,
