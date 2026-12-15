@@ -1169,6 +1169,8 @@ std::atomic<bool> g_switch_swire{true};     // A 组 诗怀雅（买完就卖，
 //   剩余 > 这个值  -> 凑「精锐+普通」对，然后卖精锐
 //   剩余 <= 这个值 -> 维持「买完就卖普通」
 std::atomic<int> g_pair_switch_sec{60};
+// 薇薇安娜持有上限（普通 + 精锐合计），界面下拉可选 1~3
+std::atomic<int> g_viv_limit{1};
 
 void push(Cmd cmd) {
     std::lock_guard lock(g_cmd_mutex);
@@ -4385,9 +4387,10 @@ void b_report(const State& state) {
         count_id(state, "chess_char_6_14_b"));
     const int viv_total =
         count_id(state, "chess_char_5_11_a") + count_id(state, "chess_char_5_11_b");
-    log("SX: [DRY] 2. 薇薇安娜  商店=%s 普通=%d 精锐=%d（有精锐就不买）",
+    log("SX: [DRY] 2. 薇薇安娜  商店=%s 普通=%d 精锐=%d  上限=%d（有精锐就不买）",
         slot_of(state, "chess_char_5_11_a") >= 0 ? "有" : "无",
-        count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"));
+        count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"),
+        g_viv_limit.load());
     (void)viv_total;
     log("SX: [DRY] 3. 魔王      商店=%s 已有精锐=%d（有精锐就不买）",
         slot_of(state, "chess_char_6_12_a") >= 0 ? "有" : "无", count_id(state, "chess_char_6_12_b"));
@@ -4741,9 +4744,12 @@ bool b_rules(const State& state) {
             return true;
         }
 
-        // 2. 薇薇安娜：已有精锐就不再买（普通版是废牌）
-        if (count_id(state, "chess_char_5_11_b") == 0 &&
-            buy("chess_char_5_11_a", false, "还没有精锐薇薇安娜才买")) {
+        // 2. 薇薇安娜：持有达到上限（界面下拉 1~3）或已有精锐就不再买
+        const int viv_limit = g_viv_limit.load();
+        const int viv_total =
+            count_id(state, "chess_char_5_11_a") + count_id(state, "chess_char_5_11_b");
+        if (count_id(state, "chess_char_5_11_b") == 0 && viv_total < viv_limit &&
+            buy("chess_char_5_11_a", false, "还没到持有上限，也还没有精锐薇薇安娜")) {
             return true;
         }
 
@@ -5491,12 +5497,26 @@ void draw(void*, const ArkFrameV1* frame) {
         ImGui::TextUnformatted("切换点");
         ImGui::SameLine();
         int switch_sec = g_pair_switch_sec.load();
-        ImGui::SetNextItemWidth(70);
+        ImGui::SetNextItemWidth(110);
         if (ImGui::InputInt("秒##pairswitch", &switch_sec)) {
             if (switch_sec < 0) switch_sec = 0;
             if (switch_sec > 600) switch_sec = 600;
             g_pair_switch_sec.store(switch_sec);
             log("SX: 锏/逻各斯 切换点 -> %d 秒", switch_sec);
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted("薇薇安娜上限");
+        ImGui::SameLine();
+        {
+            static const char* kVivLimits[] = {"1 个", "2 个", "3 个"};
+            int viv_limit = g_viv_limit.load() - 1;
+            if (viv_limit < 0) viv_limit = 0;
+            if (viv_limit > 2) viv_limit = 2;
+            ImGui::SetNextItemWidth(110);
+            if (ImGui::Combo("##vivlimit", &viv_limit, kVivLimits, 3)) {
+                g_viv_limit.store(viv_limit + 1);
+                log("SX: 薇薇安娜上限 -> %d 个", viv_limit + 1);
+            }
         }
         ImGui::TextColored(loop.running ? ImVec4(0.4f, 1, 0.5f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
                            "%s %s  买=%d 卖=%d 装=%d 刷新=%d/%d  %s%s",
@@ -5566,11 +5586,11 @@ void draw(void*, const ArkFrameV1* frame) {
                     count_id(state, "chess_char_6_14_b"));
 
         Cmd viv = make(Op::Buy, "chess_char_5_11_a");
-        viv.limit = 3;
-        button("2. 买 薇薇安娜", viv, "持有上限 3");
+        viv.limit = g_viv_limit.load();
+        button("2. 买 薇薇安娜", viv, "持有上限按界面的「薇薇安娜上限」下拉（1~3）");
         ImGui::SameLine();
-        ImGui::Text("普通=%d 精英=%d", count_id(state, "chess_char_5_11_a"),
-                    count_id(state, "chess_char_5_11_b"));
+        ImGui::Text("普通=%d 精英=%d  上限=%d", count_id(state, "chess_char_5_11_a"),
+                    count_id(state, "chess_char_5_11_b"), g_viv_limit.load());
 
         Cmd mo = make(Op::Buy, "chess_char_6_12_a");
         mo.skip_if_elite = true;
