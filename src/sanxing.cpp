@@ -2641,6 +2641,61 @@ bool try_deploy(const State& state, int inst, const char* tag) {
     return do_move(state, inst, target0, target1, dir, tag);
 }
 
+// 备战席满时的腾位：场上还有空位，就把一名备战席单位放上去。
+// 优先 逻各斯 / 魔王 / 薇薇安娜，都没有就随便放一个。
+// 返回 true 表示已经发出动作，调用方应放弃本轮买入、等状态刷新。
+ULONGLONG g_bench_relief_ms = 0;
+
+bool bench_relief_step(const State& state) {
+    if (free_hand_cell(state, nullptr)) return false;   // 还有空位，不用腾
+    const ULONGLONG now = GetTickCount64();
+    if (g_bench_relief_ms && now - g_bench_relief_ms < 900) return false;  // 刚腾过，等状态刷新
+
+    int field_count = 0;
+    for (const PosInfo& entry : state.positions) {
+        if (entry.type != 0) continue;
+        int q0 = 0;
+        int q1 = 0;
+        if (!resolve_pos(state, entry, &q0, &q1, nullptr)) continue;
+        if (on_field(state, q0, q1)) ++field_count;
+    }
+    if (field_count >= kDeployCap) {
+        log("SX: 备战席满，场上 %d/%d 也满 —— 放不上去了", field_count, kDeployCap);
+        return false;
+    }
+
+    // 优先名单：逻各斯 / 魔王 / 薇薇安娜
+    static const char* const kPrefer[] = {
+        "chess_char_6_08_a", "chess_char_6_08_b",   // 逻各斯
+        "chess_char_6_12_a", "chess_char_6_12_b",   // 魔王
+        "chess_char_5_11_a", "chess_char_5_11_b",   // 薇薇安娜
+    };
+    const PosInfo* pick = nullptr;
+    for (const char* id : kPrefer) {
+        for (const PosInfo& entry : state.positions) {
+            if (entry.type != 0 || entry.packed > 0) continue;   // 只要备战席
+            if (entry.id == id) { pick = &entry; break; }
+        }
+        if (pick) break;
+    }
+    if (!pick) {
+        for (const PosInfo& entry : state.positions) {
+            if (entry.type != 0 || entry.packed > 0) continue;
+            pick = &entry;
+            break;
+        }
+    }
+    if (!pick) return false;
+
+    log("SX: 备战席满，场上 %d/%d —— 把 %s (inst=%d) 放上场腾位", field_count, kDeployCap,
+        display_name(pick->id).c_str(), pick->inst);
+    if (try_deploy(state, pick->inst, "腾位")) {
+        g_bench_relief_ms = now;
+        return true;
+    }
+    return false;
+}
+
 // 四张精锐如果不在场上，放上去
 bool deploy_elites_step(const State& state) {
     static const char* const kElites[] = {
@@ -3719,6 +3774,7 @@ bool perform_buy(const State& state, const char* id, bool sell_after, const char
     if (g_watch.active) return false;
     const int slot = slot_of(state, id);
     if (slot < 0) return false;
+    if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
     log("SX: %s 买 %s slot=%d price=%d coin=%d  (%s)", loop_name(g_loop.kind),
         display_name(id).c_str(), slot, slot_price_of(state, slot), state.coin, why);
     if (sell_after && !g_allow_sell.load()) {
@@ -3866,6 +3922,7 @@ bool a_try_targets(const State& state) {
         if (g_watch.active) return false;
         const int slot = slot_of(state, target.id);
         if (slot < 0) continue;
+        if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
         const std::string elite_id = elite_of(target.id);
         const int elite_count = elite_id.empty() ? 0 : count_id(state, elite_id);
         const bool pair_mode = pair_sell_active(state, target.id);
@@ -4249,6 +4306,7 @@ bool b_rules(const State& state) {
         if (g_watch.active) return false;
         const int slot = slot_of(state, id);
         if (slot < 0) return false;
+        if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
         log("SX: B循环 买 %s slot=%d price=%d coin=%d  (%s)", display_name(id).c_str(), slot,
             slot_price_of(state, slot), state.coin, why);
         if (sell_after && !g_allow_sell.load()) {
@@ -4527,7 +4585,11 @@ void loop_tick(const State& state) {
 
     if (g_loop.wait_kind == 1) {
         if (g_watch.active) {
-            if (now > g_loop.deadline) loop_finish("买入回包超时（可能被服务器拒绝）");
+            if (now > g_loop.deadline) {
+                const bool bench_full = !free_hand_cell(state, nullptr);
+                loop_finish(bench_full ? "买入回包超时：备战席已满，请求被拒"
+                                       : "买入回包超时（可能被服务器拒绝）");
+            }
             return;
         }
         g_loop.wait_kind = 0;
