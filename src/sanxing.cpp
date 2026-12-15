@@ -4031,6 +4031,71 @@ bool equip_repeat_guard(const std::string& key) {
 // 装备槽满了就别硬装（ReqEquipItem 的 replaced=-1 表示不替换，槽满直接失败）
 bool equip_slot_full(const ItemInfo& unit) { return unit.slots.size() >= 2; }
 
+// ---------------------------------------------------------------------------
+// 装备栏管理
+//
+// 必要装备（值得占装备栏的）：
+//   变形同构体 / 谢拉格不融冰 / 迅捷作战粮 / 拟态物质 / 简易通讯机 /
+//   盟约之币 / 可靠怀表
+// 其它都算非必要装备 —— 装备栏满了、或必要装备掉在网格外（三合一退回被挤出）
+// 时先卖一件非必要装备腾位。
+
+bool is_needed_equip_id(const std::string& id) {
+    static const std::vector<std::string> kNeeded = {
+        "chess_item_6_03_e_a", "chess_item_6_09_e_b",                         // 变形同构体
+        "chess_item_4_10_e_a", "chess_item_4_10_e_b", "chess_item_5_02_e_b",  // 谢拉格不融冰
+        "chess_item_3_04_e_a", "chess_item_3_04_e_b",                         // 迅捷作战粮
+        "chess_item_5_03_e_a", "chess_item_5_05_e_b",                         // 拟态物质
+        "chess_item_2_06_e_a", "chess_item_2_06_e_b",                         // 简易通讯机
+        "chess_item_1_03_e_a", "chess_item_1_03_e_b",                         // 盟约之币
+        "chess_item_4_11_e_a", "chess_item_4_11_e_b",                         // 可靠怀表
+    };
+    for (const std::string& wanted : kNeeded) {
+        if (id == wanted) return true;
+    }
+    return false;
+}
+
+bool equip_hand_cleanup_step(const State& state) {
+    int used = 0;
+    for (const PosInfo& entry : state.positions) {
+        if (entry.type == 1) ++used;
+    }
+    const int cap = static_cast<int>(state.equip_hand_grids.size());
+    bool ghost = false;
+    for (const ItemInfo& item : state.equips) {
+        if (!is_needed_equip_id(item.id)) continue;
+        if (is_worn(state, item.inst)) continue;
+        if (in_equip_hand(state, item.inst)) continue;
+        ghost = true;   // 必要装备在列表里、没穿、也不在网格里
+        break;
+    }
+    if (!ghost && used < cap) return false;
+
+    for (const PosInfo& entry : state.positions) {
+        if (entry.type != 1) continue;
+        const ItemInfo* item = nullptr;
+        for (const ItemInfo& candidate : state.equips) {
+            if (candidate.inst == entry.inst) { item = &candidate; break; }
+        }
+        if (!item) continue;
+        if (is_needed_equip_id(item->id)) continue;
+        int x = 0;
+        int y = 0;
+        if (!resolve_pos(state, entry, &x, &y, nullptr)) continue;
+        char key[64];
+        snprintf(key, sizeof(key), "clean %d", item->inst);
+        if (!equip_repeat_guard(key)) continue;
+        log("SX: %s 装备栏清理 —— 卖掉非必要装备 %s inst=%d at (%d,%d)",
+            loop_name(g_loop.kind), display_name(item->id).c_str(), item->inst, x, y);
+        send_sell_xy(x, y);
+        ++g_loop.sells;
+        publish_loop("清理非必要装备", "");
+        return true;
+    }
+    return false;
+}
+
 // 当前是否走「成对卖精锐」策略。走这条路时，买到的普通要留着凑成一对，
 // 不能再走「买完就卖普通」那条 —— 否则永远凑不出 1 精锐 + 1 普通。
 //   黍           ：全时段生效
@@ -4544,6 +4609,9 @@ bool b_rules(const State& state) {
     const std::vector<std::string> kFood = {"chess_item_3_04_e_a", "chess_item_3_04_e_b"};
 
     if (state.coin > 8) {
+        // 装备栏管理：必要装备掉出网格 / 装备栏满 -> 先清非必要装备
+        if (equip_hand_cleanup_step(state)) return true;
+
         // ⑪ 先清变形同构体，别把装备席堵死
         if (iso_manage_step(state)) return true;
 
