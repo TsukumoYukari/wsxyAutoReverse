@@ -230,8 +230,17 @@ docs\RULES.md                  A/B 组规则总表
 docs\LIMITS.md                 兼容性与未验证清单
 docs\DEVELOPMENT.md            后续开发交接
 scripts\install.ps1            部署到框架目录
+scripts\package.ps1            打 Release zip（DLL + 文档，不含任何 csv）
 scripts\smoke-test.md          发版前实机验收单
 scripts\multiplayer-test.md    多人模式首跑清单（只读核对 → 干跑 → 小步真跑）
+```
+
+发版三步：
+
+```powershell
+.\build.ps1 -ArkSdk <sdk>      # 1. 产出 dist\plugins\sanxingLab.dll
+.\scripts\package.ps1         # 2. 产出 dist\sanxingLab-<版本>-win-x64.zip
+git tag -a v0.2.0 -m "..."    # 3. 打 tag，把 zip 挂到 Release
 ```
 
 ---
