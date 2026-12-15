@@ -204,14 +204,6 @@ long long now_unix_ms();
 // 按名字 + 参数个数找方法（定义在后面，这里先声明给前置的读取逻辑用）
 void* find_method_by_name(void* klass, const char* name, int arity);
 
-std::string class_of(void* object) {
-    try {
-        return g_runtime.klass_name(g_runtime.checked_class(object));
-    } catch (...) {
-        return "?";
-    }
-}
-
 // ---------------------------------------------------------------------------
 // chess metadata from chess_names.csv
 //   chessId,kind,name,charId,price,itemType,giveBondId,upgradeChess,identifier
@@ -1163,7 +1155,6 @@ std::atomic<bool> g_allow_sell{false};
 // 三个买卖开关：关掉就完全跳过对应的买卖操作
 std::atomic<bool> g_switch_rendong{true};   // 4. 忍冬
 std::atomic<bool> g_switch_qiubai{true};    // 5. 仇白
-std::atomic<bool> g_switch_food{true};      // 7. 迅捷作战粮 / 卡涅利安
 std::atomic<bool> g_switch_swire{true};     // A 组 诗怀雅（买完就卖，拿盟约之币）
 // 锏 / 逻各斯 的买卖策略切换点（秒）：
 //   剩余 > 这个值  -> 凑「精锐+普通」对，然后卖精锐
@@ -2033,18 +2024,6 @@ bool tap_isop(void* self, int op, int a, int b, unsigned long long from,
     }
     auto fn = reinterpret_cast<IsOpFn>(g_tap_isop.original);
     return fn ? fn(self, op, a, b, from, to, method) : false;
-}
-
-std::string hex_bytes(const void* data, int bytes) {
-    if (!readable(data, static_cast<size_t>(bytes))) return "<不可读>";
-    const char* base = static_cast<const char*>(data);
-    std::string out;
-    char cell[8];
-    for (int index = 0; index < bytes; ++index) {
-        snprintf(cell, sizeof(cell), "%02x ", static_cast<unsigned char>(base[index]));
-        out += cell;
-    }
-    return out;
 }
 
 int g_construct_count = 0;
@@ -5013,7 +4992,7 @@ void loop_tick(const State& state) {
     }
 
     if (g_loop.wait_kind == 2) {
-        const bool changed = state.refresh_seq != g_loop.seq_before || 
+        const bool changed = state.refresh_seq != g_loop.seq_before ||
                              slots_hash(state) != g_loop.hash_before;
         if (!changed) {
             if (now > g_loop.deadline) loop_finish("刷新回包超时（可能金币不够或被拒）");
@@ -5502,12 +5481,6 @@ void draw(void*, const ArkFrameV1* frame) {
         if (ImGui::Checkbox("A诗怀雅", &sw_swire)) {
             g_switch_swire.store(sw_swire);
             log("SX: 开关 诗怀雅 -> %s", sw_swire ? "ON" : "OFF");
-        }
-        ImGui::SameLine();
-        bool sw_food = g_switch_food.load();
-        if (ImGui::Checkbox("7. 作战粮/卡涅利安", &sw_food)) {
-            g_switch_food.store(sw_food);
-            log("SX: 开关 作战粮/卡涅利安 -> %s", sw_food ? "ON" : "OFF");
         }
         ImGui::TextUnformatted("切换点");
         ImGui::SameLine();

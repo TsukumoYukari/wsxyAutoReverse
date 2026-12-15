@@ -19,7 +19,7 @@ DLL SHA256：
 ```text
 [ ] 干净环境：把 sanxingLab.dll 放进 plugins\，无 chess_names.csv
 [ ] 日志出现 SX: initialize (abi=1 imgui=19191)
-[ ] 日志出现 SX: builtin names 41 ids
+[ ] 日志出现 SX: builtin names 43 ids
 [ ] 日志出现 SX: chess_names.csv 不存在，使用内嵌名表（不影响规则判定）
 [ ] 日志出现 SX: binding ok ... sell=yes
 [ ] 日志出现 SX: hook installed
@@ -43,7 +43,7 @@ DLL SHA256：
 ```text
 [ ] 不勾「真实执行」，点任意买/卖/装备按钮 → 只有 [DRY] 日志，游戏无变化
 [ ] DRY 下按「一键 A组循环」→ 完整演一遍决策链后自己停，买=卖=装=刷新=0
-[ ] DRY 下按「一键 B组循环」→ 同上，输出 ①..⑪ 的判定表
+[ ] DRY 下按「一键 B组循环」→ 同上，输出 1. 到 11. 的判定表
 [ ] 日志里出现的中文名与规则表一致（没有「?」或裸 ID）
 ```
 
@@ -80,7 +80,7 @@ DLL SHA256：
 ```text
 [ ] 连续跑 A 组 10 分钟，无冻结、无崩溃
 [ ] 热重载一次（重跑 install.ps1）→ 日志出现 Reloaded
-[ ] 热重载后内嵌名表仍在（builtin names 41 ids 再次出现）
+[ ] 热重载后内嵌名表仍在（builtin names 43 ids 再次出现）
 [ ] 游戏重启后重新勾热重载仍能加载
 [ ] 退出游戏，进程干净退出（无挂起线程阻塞卸载）
 ```

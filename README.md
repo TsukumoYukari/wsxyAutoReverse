@@ -110,7 +110,7 @@ cd ..\sanxing-lab
 
 ```text
 SX: initialize (abi=1 imgui=19191)
-SX: builtin names 41 ids
+SX: builtin names 43 ids
 SX: binding ok manager=... center=... sell=yes
 SX: hook installed
 ```
@@ -231,6 +231,7 @@ docs\LIMITS.md                 兼容性与未验证清单
 docs\DEVELOPMENT.md            后续开发交接
 scripts\install.ps1            部署到框架目录
 scripts\smoke-test.md          发版前实机验收单
+scripts\multiplayer-test.md    多人模式首跑清单（只读核对 → 干跑 → 小步真跑）
 ```
 
 ---
