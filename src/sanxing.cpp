@@ -4405,7 +4405,7 @@ bool jian_equip_step(const State& state) {
             publish_loop("装锏", "");
             return true;
         }
-        if (!owns_item(state, kRune)) {
+        if (!owns_item(state, kRune) && state.coin > 8) {
             if (perform_buy(state, "chess_item_3_07_e_a", false, "给锏补奥术法阵")) return true;
             if (perform_buy(state, "chess_item_3_07_e_b", false, "给锏补奥术法阵（金）")) return true;
         }
@@ -4544,9 +4544,11 @@ bool mimic_merge_step(const State& state) {
             return true;
         }
 
-        // 商店有就买
-        for (const std::string& id : *plan.items) {
-            if (perform_buy(state, id.c_str(), false, "等效再买一个同名普通")) return true;
+        // 商店有就买（花钱，受 coin>8 门槛限制）
+        if (state.coin > 8) {
+            for (const std::string& id : *plan.items) {
+                if (perform_buy(state, id.c_str(), false, "等效再买一个同名普通")) return true;
+            }
         }
     }
     return false;
@@ -4557,6 +4559,7 @@ bool b_rules(const State& state) {
     // 统一的买入动作：买 -> 挂等回包 -> 可选买完就卖
     auto buy = [&](const char* id, bool sell_after, const char* why) -> bool {
         if (g_watch.active) return false;
+        if (state.coin <= 8) return false;   // coin>8 门槛只管「买」，装备/清理不受限
         const int slot = slot_of(state, id);
         if (slot < 0) return false;
         if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
@@ -4615,7 +4618,10 @@ bool b_rules(const State& state) {
     const std::vector<std::string> kIso = {"chess_item_6_03_e_a", "chess_item_6_09_e_b"};
     const std::vector<std::string> kIce = {"chess_item_4_10_e_a", "chess_item_4_10_e_b",
                                            "chess_item_5_02_e_b"};
-    if (state.coin > 8) {
+    // 装备/清理/卖精锐这些不花钱的动作不受 coin>8 门槛限制：
+    // 买完东西 coin 会掉到 8 以下，已经到手的装备还得装上。
+    // 花钱的购买走 buy lambda / perform_buy 调用点，各自有 coin>8 门槛。
+    {
         // 装备栏管理：必要装备掉出网格 / 装备栏满 -> 先清非必要装备
         if (equip_hand_cleanup_step(state)) return true;
 
@@ -4758,26 +4764,22 @@ bool b_rules(const State& state) {
                 return true;
             }
         }
-    } else {
-        if (g_loop.refreshes % 5 == 0) {
-            log("SX: %s coin=%d 不足 9，B 组不动作", loop_name(g_loop.kind), state.coin);
-        }
+    }
+    if (state.coin <= 8 && g_loop.refreshes % 5 == 0) {
+        log("SX: %s coin=%d 不足 9，B 组不买（装备/清理照常）", loop_name(g_loop.kind), state.coin);
     }
 
     // ⑧ 谢拉格 >= 100 且未激活：把 锏 / 魔王 / 哈洛德 放上场刷不融冰
-    if (state.coin > 8) {
-        if (state.kjerag >= 100 && !state.kjerag_active) {
-            if (g_loop.refreshes % 5 == 0) {
-                log("SX: %s 谢拉格层数 %d 未激活，尝试把 锏/魔王/哈洛德 放上场", loop_name(g_loop.kind),
-                    state.kjerag);
-            }
-            if (kjerag_step(state)) return true;
+    if (state.kjerag >= 100 && !state.kjerag_active) {
+        if (g_loop.refreshes % 5 == 0) {
+            log("SX: %s 谢拉格层数 %d 未激活，尝试把 锏/魔王/哈洛德 放上场", loop_name(g_loop.kind),
+                state.kjerag);
         }
-        // ⑨ 给精锐锏装备 变形同构体 + 奥术法阵
-        if (jian_equip_step(state)) return true;
-        if (deploy_elites_step(state)) return true;
+        if (kjerag_step(state)) return true;
     }
-    return false;
+    // ⑨ 给精锐锏装备 变形同构体 + 奥术法阵
+    if (jian_equip_step(state)) return true;
+    return deploy_elites_step(state);
 }
 
 // B 组循环入口 = 三选一 -> 八条规则 -> 刷新
