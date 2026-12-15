@@ -231,6 +231,7 @@ docs\LIMITS.md                 兼容性与未验证清单
 docs\DEVELOPMENT.md            后续开发交接
 scripts\install.ps1            部署到框架目录
 scripts\package.ps1            打 Release zip（DLL + 文档，不含任何 csv）
+scripts\refresh-chess-names.py 从公开 gamedata 重拉可选 chess_names.csv
 scripts\smoke-test.md          发版前实机验收单
 scripts\multiplayer-test.md    多人模式首跑清单（只读核对 → 干跑 → 小步真跑）
 ```

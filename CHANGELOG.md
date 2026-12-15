@@ -17,6 +17,8 @@
 - 源码整理：删掉未使用的 `g_switch_food` 开关（第 7 条规则换成可靠怀表后它就没人读了）、
   `class_of()`、`hex_bytes()`；文档里的规则表与新规则对齐。
 - 新增 `scripts/multiplayer-test.md`：多人模式首跑清单（只读核对 → 干跑 → 小步真跑 → 刹车）。
+- 新增 `scripts/package.ps1`（打 Release zip，拒收 csv/cpp）与
+  `scripts/refresh-chess-names.py`（从公开 gamedata 重拉可选 `chess_names.csv`）。
 - 薇薇安娜持有上限改为界面下拉（1~3，默认 1）：普通 + 精锐合计达到上限就不再买，
   B 组规则 2 与单步按钮共用同一个值；「切换点」输入框加宽到 110 px。
 - **不再需要 `chess_names.csv`。** 显示名改为内嵌表（28 条条目 → 43 个 id），CSV 变为可选覆盖。
