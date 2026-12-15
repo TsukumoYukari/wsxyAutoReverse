@@ -2729,7 +2729,7 @@ int bond_kinds_owned(const State& state, const BondKindRule& rule) {
     return static_cast<int>(seen.size());
 }
 
-// true = 不可卖（核心或盟约还差它）；false = 不必要 / 多余，可以卖。
+// true = 不可卖（核心，或所在盟约还没攒够种数）；false = 不必要 / 多余，可以卖。
 bool unit_is_necessary(const State& state, const std::string& id) {
     const std::string base = base_char_id(id);
     if (base == "chess_char_6_08" || base == "chess_char_6_12" ||
@@ -2738,8 +2738,8 @@ bool unit_is_necessary(const State& state, const std::string& id) {
     }
     for (const BondKindRule& rule : kBondKindRules) {
         if (!kind_in_rule(base, rule)) continue;
-        if (rule.quota <= 0) return true;                                // 不设上限：全部留
-        if (bond_kinds_owned(state, rule) <= rule.quota) return true;    // 还没超过激活线
+        if (rule.quota <= 0) return true;                              // 不设上限：全部留
+        if (bond_kinds_owned(state, rule) <= rule.quota) return true;  // 还没超过激活线
     }
     return false;
 }
