@@ -4333,9 +4333,16 @@ void b_report(const State& state) {
         owns_item(state, kIce) ? "yes" : "no",
         slot_of(state, "chess_item_4_10_e_a") >= 0 ? "有" : "无",
         slot_of(state, "chess_char_3_08_a") >= 0 ? "有" : "无");
-    log("SX: [DRY] ⑦ 魔王装备（不卡迅捷）  魔王=%s",
+    log("SX: [DRY] ⑦ 魔王装备（两个进阶可靠怀表）  魔王=%s  怀表=%d",
         count_id(state, "chess_char_6_12_b") ? "精锐" :
-            (count_id(state, "chess_char_6_12_a") ? "普通" : "没有"));
+            (count_id(state, "chess_char_6_12_a") ? "普通" : "没有"),
+        [&]() {
+            int n = 0;
+            for (const ItemInfo& item : state.equips) {
+                if (item.id == "chess_item_4_11_e_b") ++n;
+            }
+            return n;
+        }());
     {
         std::vector<const ItemInfo*> jians = find_id(state, "chess_char_6_14_b");
         static const std::vector<std::string> kIso = {"chess_item_6_03_e_a", "chess_item_6_09_e_b"};
@@ -4608,8 +4615,6 @@ bool b_rules(const State& state) {
     const std::vector<std::string> kIso = {"chess_item_6_03_e_a", "chess_item_6_09_e_b"};
     const std::vector<std::string> kIce = {"chess_item_4_10_e_a", "chess_item_4_10_e_b",
                                            "chess_item_5_02_e_b"};
-    const std::vector<std::string> kFood = {"chess_item_3_04_e_a", "chess_item_3_04_e_b"};
-
     if (state.coin > 8) {
         // 装备栏管理：必要装备掉出网格 / 装备栏满 -> 先清非必要装备
         if (equip_hand_cleanup_step(state)) return true;
@@ -4711,56 +4716,46 @@ bool b_rules(const State& state) {
             }
         }
 
-        // ⑦ 魔王装备：变形同构体 + 迅捷作战粮（不卡迅捷 230，随时可装）
+        // ⑦ 魔王装备：两个「进阶的可靠怀表」（chess_item_4_11_e_b）
+        //   不再装备变形同构体 + 迅捷作战粮
         {
+            static const std::vector<std::string> kWatch = {"chess_item_4_11_e_b"};
             std::vector<const ItemInfo*> moshas = find_id(state, "chess_char_6_12_b");
             if (moshas.empty()) moshas = find_id(state, "chess_char_6_12_a");
             if (!moshas.empty()) {
                 const ItemInfo* mosha = moshas.front();
-                if (!unit_has(*mosha, kIso)) {
+                int worn = 0;
+                for (int slot : mosha->slots) {
+                    for (const ItemInfo& item : state.equips) {
+                        if (item.inst == slot && item.id == "chess_item_4_11_e_b") ++worn;
+                    }
+                }
+                if (worn < 2) {
                     if (equip_slot_full(*mosha)) {
                         if (g_loop.refreshes % 5 == 0) {
-                            log("SX: B循环 ⑦ 魔王 inst=%d 装备槽已满 (%zu 件)，变形同构体装不上",
-                                mosha->inst, mosha->slots.size());
+                            log("SX: B循环 ⑦ 魔王 inst=%d 装备槽已满 (%zu 件)，可靠怀表 %d/2 装不上",
+                                mosha->inst, mosha->slots.size(), worn);
                         }
                     } else {
-                        log("SX: B循环 ⑦ 魔王 inst=%d 缺变形同构体", mosha->inst);
-                        const int equip = free_instance(kIso);
+                        log("SX: B循环 ⑦ 魔王 inst=%d 缺可靠怀表（进阶）%d/2", mosha->inst, worn);
+                        const int equip = free_instance(kWatch);
                         if (equip >= 0) {
                             char key[64];
                             snprintf(key, sizeof(key), "equip %d", equip);
                             if (equip_repeat_guard(key)) {
-                                return equip_to(equip, mosha->inst, "变形同构体");
+                                return equip_to(equip, mosha->inst, "可靠怀表（进阶）");
                             }
-                        } else if (buy("chess_item_6_03_e_a", false, "补变形同构体")) {
-                            return true;
-                        } else if (buy("chess_char_6_19_a", true, "缪尔赛思产变形同构体")) {
-                            return true;
                         }
                     }
                 }
-                if (g_switch_food.load() && !unit_has(*mosha, kFood)) {
-                    if (equip_slot_full(*mosha)) {
-                        if (g_loop.refreshes % 5 == 0) {
-                            log("SX: B循环 ⑦ 魔王 inst=%d 装备槽已满 (%zu 件)，作战粮装不上，跳过",
-                                mosha->inst, mosha->slots.size());
-                        }
-                    } else {
-                        log("SX: B循环 ⑦ 魔王 inst=%d 缺迅捷作战粮", mosha->inst);
-                        const int equip = free_instance(kFood);
-                        if (equip >= 0) {
-                            char key[64];
-                            snprintf(key, sizeof(key), "equip %d", equip);
-                            if (equip_repeat_guard(key)) {
-                                return equip_to(equip, mosha->inst, "迅捷作战粮");
-                            }
-                        } else if (buy("chess_item_3_04_e_a", false, "补迅捷作战粮")) {
-                            return true;
-                        } else if (buy("chess_char_3_02_a", true, "卡涅利安产迅捷作战粮")) {
-                            return true;
-                        }
-                    }
-                }
+            }
+            // 可靠怀表数量不足（< 2）时在商店补
+            int owned_watch = 0;
+            for (const ItemInfo& item : state.equips) {
+                if (item.id == "chess_item_4_11_e_b") ++owned_watch;
+            }
+            if (owned_watch < 2 && buy("chess_item_4_11_e_b", false, "可靠怀表不足 2 个")) {
+                return true;
             }
         }
     } else {
