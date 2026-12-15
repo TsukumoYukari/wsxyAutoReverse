@@ -240,6 +240,7 @@ constexpr BuiltinName kBuiltinNames[] = {
     {"chess_char_3_08_a", "耶拉"},           {"chess_char_3_02_a", "卡涅利安"},
     {"chess_char_2_11_a", "云迹"},           {"chess_char_2_10_a", "哈洛德"},
     {"chess_char_2_14_a", "承曦格雷伊"},
+    {"chess_char_3_27_a", "诗怀雅"},         // 1202 更新后加入（3_27 从青枳换成她）
     {"chess_item_6_03_e_a", "变形同构体"},    {"chess_item_6_09_e_b", "变形同构体·精锐"},
     {"chess_item_4_10_e_a", "谢拉格不融冰"},   {"chess_item_4_10_e_b", "谢拉格不融冰·精锐"},
     {"chess_item_5_02_e_b", "谢拉格不融冰·精锐"},
@@ -1163,6 +1164,7 @@ std::atomic<bool> g_allow_sell{false};
 std::atomic<bool> g_switch_rendong{true};   // ④ 忍冬
 std::atomic<bool> g_switch_qiubai{true};    // ⑤ 仇白
 std::atomic<bool> g_switch_food{true};      // ⑦ 迅捷作战粮 / 卡涅利安
+std::atomic<bool> g_switch_swire{true};     // A 组 诗怀雅（买完就卖，拿盟约之币）
 // 锏 / 逻各斯 的买卖策略切换点（秒）：
 //   剩余 > 这个值  -> 凑「精锐+普通」对，然后卖精锐
 //   剩余 <= 这个值 -> 维持「买完就卖普通」
@@ -1386,7 +1388,8 @@ bool sell_newest_unit(const State& state, const char* tag, bool live) {
 // rule gates (信息公开化：拦下来也说清楚为什么)
 
 bool is_a_group(const std::string& id) {
-    return id == "chess_char_6_08_a" || id == "chess_char_5_05_a";
+    return id == "chess_char_6_08_a" || id == "chess_char_5_05_a" ||
+           id == "chess_char_3_27_a";
 }
 
 const char* buy_gate(const State& state, const Cmd& cmd) {
@@ -1500,6 +1503,8 @@ bool try_sell_elite(const State& state, const std::string& base, int need_normal
 // ---------------------------------------------------------------------------
 // 定义在下面的拟态合成区，三选一要先判断同构体数量
 int iso_total(const State& state);
+// 定义在 A 组诗怀雅那一段（exec 的手动按钮要用）
+bool wear_coin_step(const State& state, const char* tag, bool live);
 
 // 三选一（买满 3 个同名普通干员后触发）
 //
@@ -1518,6 +1523,7 @@ struct ChoiceTarget {
 const ChoiceTarget kChoiceTargets[] = {
     {"chess_char_6_08_a", 1},    // A 逻各斯
     {"chess_char_5_05_a", 1},    // A 黍
+    {"chess_char_3_27_a", 2},    // A 诗怀雅：拿完就卖（顺手拿盟约之币）
     {"chess_char_6_14_a", 1},    // B① 锏
     {"chess_char_5_11_a", 1},    // B② 薇薇安娜：已有精锐就把多余的卖掉
     {"chess_char_6_12_a", 1},    // B③ 魔王：已有精锐就把多余的卖掉
@@ -3703,6 +3709,14 @@ void exec(Cmd& cmd) {
             } else if (cmd.arg == "bonds") {
                 log("SX: bonds 迅捷(swiftShip)=%d 灵巧(skillfulShip)=%d", state.swift,
                     state.skillful);
+            } else if (cmd.arg == "coin_equip") {
+                int done = 0;
+                for (int index = 0; index < 8; ++index) {
+                    if (!wear_coin_step(state, mode, live)) break;
+                    ++done;
+                    if (!live) break;
+                }
+                log("SX: [%s] 盟约之币上装：处理 %d 件", mode, done);
             } else if (cmd.arg == "need") {
                 log("SX: ---- 必要干员判定（核心 + 盟约激活）----");
                 for (const BondKindRule& rule : kBondKindRules) {
@@ -4152,6 +4166,83 @@ bool sell_elite_when_pair(const State& state, const char* base, bool time_gated)
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// A 组：诗怀雅 —— 买下来立刻卖掉，赚「获得时」给的那一枚盟约之币。
+// 装备栏里所有空闲的盟约之币，挂到任意还有装备槽的干员身上就行。
+
+// 挂一件空闲的盟约之币。一次只挂一件（回包由 tick 节奏慢慢来）。
+// live=false 只打日志；true 才真的发 ReqEquipItem。
+bool wear_coin_step(const State& state, const char* tag, bool live) {
+    static const std::vector<std::string> kCoin = {"chess_item_1_03_e_a",
+                                                   "chess_item_1_03_e_b"};
+    for (const ItemInfo& item : state.equips) {
+        bool coin = false;
+        for (const std::string& id : kCoin) {
+            if (item.id == id) {
+                coin = true;
+                break;
+            }
+        }
+        if (!coin) continue;
+        if (is_worn(state, item.inst)) continue;          // 已经穿上了
+        if (!in_equip_hand(state, item.inst)) continue;   // 列表里有、网格里没有的幽灵
+        const ItemInfo* host = nullptr;
+        for (const ItemInfo& unit : state.chars) {
+            if (equip_slot_full(unit)) continue;          // 槽满了就不往上硬塞
+            host = &unit;
+            break;
+        }
+        if (!host) {
+            log("SX: %s 盟约之币 inst=%d 没地方挂：干员装备槽全满了", tag, item.inst);
+            return false;
+        }
+        char key[64];
+        snprintf(key, sizeof(key), "coin %d", item.inst);
+        if (live && !equip_repeat_guard(key)) continue;
+        log("SX: %s 装 盟约之币 inst=%d -> %s inst=%d", tag, item.inst,
+            display_name(host->id).c_str(), host->inst);
+        if (live) send_equip(item.inst, host->inst, -1);
+        return true;
+    }
+    return false;
+}
+
+// A 组一步：先挂币（装备栏只有 5 格，币堆着会把别的装备堵死），
+// 商店里有诗怀雅就买完立刻卖。开关 g_switch_swire 关掉整段跳过。
+bool swire_coin_step(const State& state) {
+    if (!g_switch_swire.load()) return false;
+    const char* tag = loop_name(g_loop.kind);
+    if (wear_coin_step(state, tag, g_live.load())) {
+        ++g_loop.equips;
+        publish_loop("装盟约之币", "");
+        return true;
+    }
+
+    if (g_watch.active) return false;
+    std::string swire = "chess_char_3_27_a";
+    int slot = slot_of(state, swire);
+    if (slot < 0) {
+        swire = "chess_char_3_27_b";
+        slot = slot_of(state, swire);
+    }
+    if (slot < 0) return false;
+    const int price = slot_price_of(state, slot);
+    if (price > 0 && state.coin < price) {
+        log("SX: %s A 诗怀雅在店里，但 coin=%d < price=%d，这轮不买", tag, state.coin, price);
+        return false;
+    }
+    if (g_gate_coin.load() && state.coin <= 8) {
+        log("SX: %s A 诗怀雅 coin=%d 不足 9，这轮不买（盟约之币照挂）", tag, state.coin);
+        return false;
+    }
+    if (!g_allow_sell.load()) {
+        log("SX: %s A 诗怀雅要买完就卖，但「允许卖棋」没开，跳过", tag);
+        return false;
+    }
+    return perform_buy(state, swire.c_str(), true, "诗怀雅：拿盟约之币，买完就卖");
+}
+
+// ---------------------------------------------------------------------------
 // A 组要买的两张牌。命中一张就买，返回 true。
 bool a_try_targets(const State& state) {
     struct Candidate {
@@ -4279,6 +4370,7 @@ bool a_decide(const State& state, bool with_b) {
         log("SX: %s 远见=%d < 150，跳过 B 组只跑 A", loop_name(g_loop.kind), state.visi);
     }
     if (a_try_targets(state)) return true;
+    if (swire_coin_step(state)) return true;
     if (mira_idol_step(state)) return true;
     if (deploy_elites_step(state)) return true;
     if (with_b && b_rules(state)) return true;
@@ -5329,7 +5421,7 @@ void draw(void*, const ArkFrameV1* frame) {
             g_loop_request.store(1);
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted("A 组循环 — 逻各斯 / 黍 / 都没有就刷新");
+        ImGui::TextUnformatted("A 组循环 — 逻各斯 / 黍 / 诗怀雅 / 都没有就刷新");
         if (ImGui::Button(loop.running && loop.kind == kLoopB ? "B 运行中" : "一键 B组循环",
                           ImVec2(140, 0))) {
             g_loop_request.store(3);
@@ -5374,6 +5466,12 @@ void draw(void*, const ArkFrameV1* frame) {
             log("SX: 开关 仇白 -> %s", sw_qiubai ? "ON" : "OFF");
         }
         ImGui::SameLine();
+        bool sw_swire = g_switch_swire.load();
+        if (ImGui::Checkbox("A诗怀雅", &sw_swire)) {
+            g_switch_swire.store(sw_swire);
+            log("SX: 开关 诗怀雅 -> %s", sw_swire ? "ON" : "OFF");
+        }
+        ImGui::SameLine();
         bool sw_food = g_switch_food.load();
         if (ImGui::Checkbox("⑦作战粮/卡涅利安", &sw_food)) {
             g_switch_food.store(sw_food);
@@ -5414,7 +5512,7 @@ void draw(void*, const ArkFrameV1* frame) {
 
     // ---- A 组 ----
     ImGui::Separator();
-    if (ImGui::CollapsingHeader("A 组 — 单步（逻各斯 / 黍）")) {
+    if (ImGui::CollapsingHeader("A 组 — 单步（逻各斯 / 黍 / 诗怀雅）")) {
         ImGui::TextUnformatted("A 组 — 每面商店，最高优先，无金币门槛");
         button("买 逻各斯", buy_sell_if_elite("chess_char_6_08_a"), "已有精锐就把买到的普通立刻卖掉");
         ImGui::SameLine();
@@ -5429,6 +5527,21 @@ void draw(void*, const ArkFrameV1* frame) {
         ImGui::SameLine();
         ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_5_05_a"),
                     count_id(state, "chess_char_5_05_b"));
+
+        button("买 诗怀雅（买完就卖）", buy_and_sell("chess_char_3_27_a"),
+               "获得时给 1 枚盟约之币（精锐 2 枚），拿完立刻卖掉本体");
+        ImGui::SameLine();
+        button("装 盟约之币（全部）", make(Op::Probe, "coin_equip"),
+               "把装备栏里所有空闲的盟约之币挂到任意还有装备槽的干员身上");
+        ImGui::SameLine();
+        int coins = 0;
+        int coins_free = 0;
+        for (const ItemInfo& item : state.equips) {
+            if (item.id != "chess_item_1_03_e_a" && item.id != "chess_item_1_03_e_b") continue;
+            ++coins;
+            if (!is_worn(state, item.inst)) ++coins_free;
+        }
+        ImGui::Text("盟约之币 共=%d 空闲=%d", coins, coins_free);
     }
 
     // ---- B 组 ----
