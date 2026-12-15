@@ -95,8 +95,10 @@ Select-String -Path 'logs\ArkFramework.log' -Pattern 'AutoReverse: AR:' -Encodin
     Select-Object -Last 300 | ForEach-Object { $_.Line }
 ```
 
-## 6. 多人模式尚未验证的点
+## 6. 多人模式结论（1.0.0，2026-12-15）
 
-- `get_selfPlayerIndex()` 在多人里是否仍返回本地座位号（第 1 节第一项就能确认）。
-- 多人里 `forceEndTime` 是否与屏幕倒计时一致（影响成对切换点）。
-- 多人里服务器拒绝请求的时机 —— 回包超时会不会把循环误停（超时会写清原因，重开即可）。
+已经跑通：整套循环在多人对局里跑完，`get_selfPlayerIndex` 返回的座位号、
+`forceEndTime` 倒计时、服务器拒包都与单人一致。这份清单保留作回归用。
+
+仍未跑到：远见 999、ABV 远见 ≥ 150、装备栏满后的新拦截分支 —— 见
+[docs/LIMITS.md](../docs/LIMITS.md) 第三节。

@@ -31,18 +31,6 @@ ReqShopRefresh() / ReqShopUpgrade() 刷新 / 升商店等级
 
 **不做的**：不注入代码到新进程、不改网络包、不解密通信、不写游戏文件、不修改账号数据。
 
-### 内存读取
-
-读取方式只有两种，都是被历史崩溃逼出来的：
-
-```text
-① 按离线 schema 的固定偏移 + VirtualQuery 边界检查 + memcpy   ← 主要方式
-② 按具名字段读取已知简单类型的值                                ← 只读，不遍历
-```
-
-**不会**遍历 `AutoChessGameManager` / `AutoChessDataCenter` 的字段（会冻结游戏），
-**不会**调用 `il2cpp_type_get_name`。偏移随游戏版本变化，见 [docs/LIMITS.md](docs/LIMITS.md)。
-
 ---
 
 ## 环境要求
@@ -214,7 +202,7 @@ loop_a / loop_b / loop_ab / loop_abv / loop_stop
 
 ## 已知限制
 
-见 [docs/LIMITS.md](docs/LIMITS.md)。包含已实机验证与仍未验证的功能清单 —— **发版前请先看这份**。
+见 [docs/LIMITS.md](docs/LIMITS.md)。包含已实机验证与仍未验证的功能清单 
 
 ---
 
@@ -234,14 +222,6 @@ scripts\package.ps1            打 Release zip（DLL + 文档，不含任何 csv
 scripts\refresh-chess-names.py 从公开 gamedata 重拉可选 chess_names.csv
 scripts\smoke-test.md          发版前实机验收单
 scripts\multiplayer-test.md    多人模式首跑清单（只读核对 → 干跑 → 小步真跑）
-```
-
-发版三步：
-
-```powershell
-.\build.ps1 -ArkSdk <sdk>      # 1. 产出 dist\plugins\AutoReverse.dll
-.\scripts\package.ps1         # 2. 产出 dist\AutoReverse-<版本>-win-x64.zip
-git tag -a v1.0.0 -m "..."    # 3. 打 tag，把 zip 挂到 Release
 ```
 
 ---

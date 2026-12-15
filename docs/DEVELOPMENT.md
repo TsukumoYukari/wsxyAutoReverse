@@ -84,9 +84,8 @@ equip 防重发 1200 ms        同一条装备规则的重发间隔
 □ 装备槽满时用 ReqReplaceEquip 替换（现在只是跳过）
 □ 挂 _OnServerDataChanged 做事件驱动，替代 150 ms 轮询
 □ 加 ark_plugin_can_unload：循环运行中拒绝卸载
-□ 多人模式下核对 get_selfPlayerIndex 的座位号（scripts\multiplayer-test.md）
 □ 跑到远见 999 / ABV 远见 ≥ 150 之后那一段
-□ 确认装备槽是 2 格还是 3 格
+□ 装备栏满 → 跳过购买 / 销毁腾格 两条新分支在实战里再确认一次
 □ 游戏新版本发布后重做偏移表（docs/DATA.md 第六节）
 ```
 
