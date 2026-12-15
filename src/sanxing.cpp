@@ -946,6 +946,39 @@ bool in_equip_hand(const State& state, int equip_inst) {
     return false;
 }
 
+// 装备栏（5 格手牌区）占用情况。占满时再买装备，服务器直接拒 —— 3 秒后变成
+// 「买入回包超时」把整个循环停掉。所以任何会往装备栏塞东西的购买都要先看这个。
+int equip_hand_used(const State& state) {
+    int used = 0;
+    for (const PosInfo& entry : state.positions) {
+        if (entry.type == 1) ++used;
+    }
+    return used;
+}
+
+int equip_hand_capacity(const State& state) {
+    return static_cast<int>(state.equip_hand_grids.size());
+}
+
+bool equip_hand_full(const State& state) {
+    const int cap = equip_hand_capacity(state);
+    if (cap <= 0) return false;   // 容量没读到就别拦
+    return equip_hand_used(state) >= cap;
+}
+
+// 会往装备栏塞东西的购买：装备本身，以及「获得时给装备」的干员（诗怀雅给盟约之币）。
+bool buy_needs_equip_slot(const std::string& id) {
+    return !is_char_id(id) || id == "chess_char_3_27_a" || id == "chess_char_3_27_b";
+}
+
+bool buy_blocked_by_equip_hand(const State& state, const std::string& id, const char* tag) {
+    if (!buy_needs_equip_slot(id)) return false;
+    if (!equip_hand_full(state)) return false;
+    log("SX: %s 装备栏满 %d/%d —— 跳过买 %s（发了也是被拒，会把循环停掉）", tag,
+        equip_hand_used(state), equip_hand_capacity(state), display_name(id).c_str());
+    return true;
+}
+
 int free_equip(const State& state, const std::string& id) {
     for (const ItemInfo& item : state.equips) {
         if (item.id == id && !is_worn(state, item.inst) && in_equip_hand(state, item.inst)) {
@@ -3946,6 +3979,7 @@ bool perform_buy(const State& state, const char* id, bool sell_after, const char
     if (g_watch.active) return false;
     const int slot = slot_of(state, id);
     if (slot < 0) return false;
+    if (buy_blocked_by_equip_hand(state, id, loop_name(g_loop.kind))) return false;
     if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
     log("SX: %s 买 %s slot=%d price=%d coin=%d  (%s)", loop_name(g_loop.kind),
         display_name(id).c_str(), slot, slot_price_of(state, slot), state.coin, why);
@@ -4054,11 +4088,8 @@ bool is_needed_equip_id(const std::string& id) {
 }
 
 bool equip_hand_cleanup_step(const State& state) {
-    int used = 0;
-    for (const PosInfo& entry : state.positions) {
-        if (entry.type == 1) ++used;
-    }
-    const int cap = static_cast<int>(state.equip_hand_grids.size());
+    const int used = equip_hand_used(state);
+    const int cap = equip_hand_capacity(state);
     bool ghost = false;
     for (const ItemInfo& item : state.equips) {
         if (!is_needed_equip_id(item.id)) continue;
@@ -4547,8 +4578,11 @@ bool iso_manage_step(const State& state) {
     const int total = static_cast<int>(all.size());
     if (total == 0) return false;
 
-    // 超过 7 个：销毁空闲的，直到回到 7
-    if (total > 7 && !free_ones.empty()) {
+    // 超过 7 个：销毁空闲的，直到回到 7。
+    // 装备栏 5 格被空闲同构体占满时也销毁一颗：占满之后买任何装备都会被服务器拒，
+    // 3 秒后变成「买入回包超时」把循环停掉 —— 留着也穿不上，不如腾格子。
+    const bool hand_full = equip_hand_full(state);
+    if (!free_ones.empty() && (total > 7 || (hand_full && free_ones.size() > 1))) {
         const ItemInfo* victim = free_ones.back();
         int p0 = 0;
         int p1 = 0;
@@ -4556,23 +4590,26 @@ bool iso_manage_step(const State& state) {
         char key[64];
         snprintf(key, sizeof(key), "destroy %d", victim->inst);
         if (!equip_repeat_guard(key)) return false;
-        log("SX: %s 11. 变形同构体总数 %d > 7，销毁空闲的 inst=%d at (%d,%d)",
-            loop_name(g_loop.kind), total, victim->inst, p0, p1);
+        log("SX: %s 11. 变形同构体销毁空闲的 inst=%d at (%d,%d)（总 %d 空闲 %zu 装备栏 %d/%d%s）",
+            loop_name(g_loop.kind), victim->inst, p0, p1, total, free_ones.size(),
+            equip_hand_used(state), equip_hand_capacity(state),
+            total > 7 ? " 总数>7" : " 装备栏已满");
         send_sell_xy(p0, p1);
         ++g_loop.sells;
         publish_loop("销毁多余同构体", "");
         return true;
     }
 
-    // 空闲超过 1 颗：把多余的临时挂到干员身上
-    // 逻各斯 / 黍 无论是精锐还是普通都能挂
+    // 空闲超过 1 颗：把多余的临时挂到干员身上。
+    // 先挂不会马上被卖掉的：黍 → 精锐/普通逻各斯 → 锏 / 薇薇安娜。
+    // 挂到马上要被卖的单位上会被退回来（装备又回到手里，装备栏又满）。
     if (free_ones.size() > 1) {
-        static const char* kBases[] = {"chess_char_6_14_a",   // 普通锏
-                                       "chess_char_5_11_a",   // 普通薇薇安娜
-                                       "chess_char_6_08_a",   // 普通逻各斯
-                                       "chess_char_6_08_b",   // 精锐逻各斯
+        static const char* kBases[] = {"chess_char_5_05_b",   // 精锐黍
                                        "chess_char_5_05_a",   // 黍
-                                       "chess_char_5_05_b"};  // 精锐黍
+                                       "chess_char_6_08_b",   // 精锐逻各斯
+                                       "chess_char_6_08_a",   // 普通逻各斯
+                                       "chess_char_6_14_a",   // 普通锏
+                                       "chess_char_5_11_a"};  // 普通薇薇安娜
         const ItemInfo* spare = free_ones.back();
         for (const char* base : kBases) {
             for (const ItemInfo* unit : find_id(state, base)) {
@@ -4656,6 +4693,7 @@ bool b_rules(const State& state) {
         if (state.coin <= 8) return false;   // coin>8 门槛只管「买」，装备/清理不受限
         const int slot = slot_of(state, id);
         if (slot < 0) return false;
+        if (buy_blocked_by_equip_hand(state, id, "B循环")) return false;
         if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
         log("SX: B循环 买 %s slot=%d price=%d coin=%d  (%s)", display_name(id).c_str(), slot,
             slot_price_of(state, slot), state.coin, why);
@@ -4835,8 +4873,8 @@ bool b_rules(const State& state) {
                     if (!wanted) continue;
                     if (is_worn(state, item.inst)) continue;
                     if (!in_equip_hand(state, item.inst)) continue;
-                    static const char* kTgts[] = {"chess_char_6_08_b", "chess_char_6_08_a",
-                                                  "chess_char_5_05_b", "chess_char_5_05_a"};
+                    static const char* kTgts[] = {"chess_char_5_05_b", "chess_char_5_05_a",
+                                                  "chess_char_6_08_b", "chess_char_6_08_a"};
                     for (const char* base : kTgts) {
                         for (const ItemInfo* unit : find_id(state, base)) {
                             if (unit_has(*unit, kIce)) continue;
@@ -4850,6 +4888,38 @@ bool b_rules(const State& state) {
                             send_equip(item.inst, unit->inst, -1);
                             ++g_loop.equips;
                             publish_loop("暂存不融冰", "");
+                            return true;
+                        }
+                    }
+                }
+
+                // 全都没地方挂、装备栏又满了：留 1 件备用就够，多余的销毁腾格子
+                if (equip_hand_full(state)) {
+                    std::vector<const ItemInfo*> free_ice;
+                    for (const ItemInfo& item : state.equips) {
+                        bool wanted = false;
+                        for (const std::string& id : kIce) {
+                            if (item.id == id) wanted = true;
+                        }
+                        if (!wanted) continue;
+                        if (is_worn(state, item.inst)) continue;
+                        if (!in_equip_hand(state, item.inst)) continue;
+                        free_ice.push_back(&item);
+                    }
+                    if (free_ice.size() > 1) {
+                        const ItemInfo* victim = free_ice.back();
+                        int p0 = 0;
+                        int p1 = 0;
+                        char key[64];
+                        snprintf(key, sizeof(key), "destroy %d", victim->inst);
+                        if (pos_of_inst(state, victim->inst, &p0, &p1) &&
+                            equip_repeat_guard(key)) {
+                            log("SX: %s 6b 装备栏满 %d/%d，销毁多余不融冰 inst=%d at (%d,%d)",
+                                loop_name(g_loop.kind), equip_hand_used(state),
+                                equip_hand_capacity(state), victim->inst, p0, p1);
+                            send_sell_xy(p0, p1);
+                            ++g_loop.sells;
+                            publish_loop("销毁多余不融冰", "");
                             return true;
                         }
                     }
