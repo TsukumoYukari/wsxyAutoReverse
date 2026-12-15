@@ -1161,9 +1161,9 @@ std::atomic<bool> g_gate_coin{true};  // B 组要求 coin > 8
 // 「买完就卖」的四位（忍冬/缪尔赛思/耶拉/卡涅利安）也走这个开关。
 std::atomic<bool> g_allow_sell{false};
 // 三个买卖开关：关掉就完全跳过对应的买卖操作
-std::atomic<bool> g_switch_rendong{true};   // ④ 忍冬
-std::atomic<bool> g_switch_qiubai{true};    // ⑤ 仇白
-std::atomic<bool> g_switch_food{true};      // ⑦ 迅捷作战粮 / 卡涅利安
+std::atomic<bool> g_switch_rendong{true};   // 4. 忍冬
+std::atomic<bool> g_switch_qiubai{true};    // 5. 仇白
+std::atomic<bool> g_switch_food{true};      // 7. 迅捷作战粮 / 卡涅利安
 std::atomic<bool> g_switch_swire{true};     // A 组 诗怀雅（买完就卖，拿盟约之币）
 // 锏 / 逻各斯 的买卖策略切换点（秒）：
 //   剩余 > 这个值  -> 凑「精锐+普通」对，然后卖精锐
@@ -1513,7 +1513,7 @@ bool wear_coin_step(const State& state, const char* tag, bool live);
 //
 // 策略：有 A/B 组要的就选它；一个都不要就随便选第一个，然后立刻卖掉。
 
-// A 组在前，B 组按 ①..⑦ 的顺序。普通版和精英版都认。
+// A 组在前，B 组按 1. 到 7. 的顺序。普通版和精英版都认。
 // mode: 0 = 留着 / 1 = 已有精锐就把这颗普通卖掉 / 2 = 拿完就卖（燃料干员）
 struct ChoiceTarget {
     const char* id;
@@ -1524,14 +1524,14 @@ const ChoiceTarget kChoiceTargets[] = {
     {"chess_char_6_08_a", 1},    // A 逻各斯
     {"chess_char_5_05_a", 1},    // A 黍
     {"chess_char_3_27_a", 2},    // A 诗怀雅：拿完就卖（顺手拿盟约之币）
-    {"chess_char_6_14_a", 1},    // B① 锏
-    {"chess_char_5_11_a", 1},    // B② 薇薇安娜：已有精锐就把多余的卖掉
-    {"chess_char_6_12_a", 1},    // B③ 魔王：已有精锐就把多余的卖掉
-    {"chess_char_3_13_a", 2},    // B④ 忍冬：拿完就卖
-    {"chess_char_4_23_a", 2},    // B⑤ 仇白：拿完就卖
-    {"chess_char_6_19_a", 2},    // B⑥ 缪尔赛思：拿完就卖
-    {"chess_char_3_08_a", 2},    // B⑥ 耶拉：拿完就卖
-    {"chess_char_3_02_a", 2},    // B⑦ 卡涅利安：拿完就卖
+    {"chess_char_6_14_a", 1},    // B1. 锏
+    {"chess_char_5_11_a", 1},    // B2. 薇薇安娜：已有精锐就把多余的卖掉
+    {"chess_char_6_12_a", 1},    // B3. 魔王：已有精锐就把多余的卖掉
+    {"chess_char_3_13_a", 2},    // B4. 忍冬：拿完就卖
+    {"chess_char_4_23_a", 2},    // B5. 仇白：拿完就卖
+    {"chess_char_6_19_a", 2},    // B6. 缪尔赛思：拿完就卖
+    {"chess_char_3_08_a", 2},    // B6. 耶拉：拿完就卖
+    {"chess_char_3_02_a", 2},    // B7. 卡涅利安：拿完就卖
     {"chess_item_4_10_e_a", 0},  // 谢拉格不融冰：留着
     {"chess_item_6_03_e_a", 0},  // 变形同构体：留着
     {"chess_item_3_04_e_a", 0},  // 迅捷作战粮：留着
@@ -1764,8 +1764,8 @@ void probe_can_sell(const State& state, const char* tag) {
 // ---------------------------------------------------------------------------
 // 移动探针（全程只读，不发任何 *Up 请求）
 //
-// ① instpos : 坐标 -> ChessInst 是否真的能解析，顺带问 IsDragBeginInstValid
-// ② enumop  : 用 IsOperationValid 当只读 oracle，反解 AutoChessOperationType 的 5 个 int 值
+// 1. instpos : 坐标 -> ChessInst 是否真的能解析，顺带问 IsDragBeginInstValid
+// 2. enumop  : 用 IsOperationValid 当只读 oracle，反解 AutoChessOperationType 的 5 个 int 值
 
 bool cell_occupied(const State& state, int x, int y) {
     for (const PosInfo& entry : state.positions) {
@@ -3868,7 +3868,7 @@ unsigned slots_hash(const State& state) {
 enum LoopKind {
     kLoopNone = 0,
     kLoopA = 1,       // 逻各斯 / 黍 / 刷新
-    kLoopB = 2,       // 锏..⑦ / 刷新
+    kLoopB = 2,       // 锏..7. / 刷新
     kLoopAB = 3,      // A 组优先，落空转 B 组，再落空才刷新
     kLoopABVisi = 4,  // 同 AB，但远见层数 < 150 时跳过 B 组
 };
@@ -4381,21 +4381,21 @@ bool a_decide(const State& state, bool with_b) {
 void b_report(const State& state) {
     log("SX: [DRY] B循环 coin=%d (>8 %s)  迅捷=%d 灵巧=%d", state.coin,
         state.coin > 8 ? "yes" : "no", state.swift, state.skillful);
-    log("SX: [DRY] ① 锏        商店=%s 已有精锐锏=%d", slot_of(state, "chess_char_6_14_a") >= 0 ? "有" : "无",
+    log("SX: [DRY] 1. 锏        商店=%s 已有精锐锏=%d", slot_of(state, "chess_char_6_14_a") >= 0 ? "有" : "无",
         count_id(state, "chess_char_6_14_b"));
     const int viv_total =
         count_id(state, "chess_char_5_11_a") + count_id(state, "chess_char_5_11_b");
-    log("SX: [DRY] ② 薇薇安娜  商店=%s 普通=%d 精锐=%d（有精锐就不买）",
+    log("SX: [DRY] 2. 薇薇安娜  商店=%s 普通=%d 精锐=%d（有精锐就不买）",
         slot_of(state, "chess_char_5_11_a") >= 0 ? "有" : "无",
         count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"));
     (void)viv_total;
-    log("SX: [DRY] ③ 魔王      商店=%s 已有精锐=%d（有精锐就不买）",
+    log("SX: [DRY] 3. 魔王      商店=%s 已有精锐=%d（有精锐就不买）",
         slot_of(state, "chess_char_6_12_a") >= 0 ? "有" : "无", count_id(state, "chess_char_6_12_b"));
-    log("SX: [DRY] ④ 忍冬      迅捷 %d < 230 = %s  商店=%s  开关=%s", state.swift,
+    log("SX: [DRY] 4. 忍冬      迅捷 %d < 230 = %s  商店=%s  开关=%s", state.swift,
         state.swift >= 0 && state.swift < 230 ? "yes" : "no",
         slot_of(state, "chess_char_3_13_a") >= 0 ? "有" : "无",
         g_switch_rendong.load() ? "ON" : "OFF");
-    log("SX: [DRY] ⑤ 仇白      灵巧 %d < 490 = %s  商店=%s  开关=%s", state.skillful,
+    log("SX: [DRY] 5. 仇白      灵巧 %d < 490 = %s  商店=%s  开关=%s", state.skillful,
         state.skillful >= 0 && state.skillful < 490 ? "yes" : "no",
         slot_of(state, "chess_char_4_23_a") >= 0 ? "有" : "无",
         g_switch_qiubai.load() ? "ON" : "OFF");
@@ -4420,12 +4420,12 @@ void b_report(const State& state) {
         if (!unit_has(*unit, kIso)) ++miss_iso;
         if (!unit_has(*unit, kIce)) ++miss_ice;
     }
-    log("SX: [DRY] ⑥ 精锐薇薇安娜 %zu 个：缺变形同构体=%d 缺不融冰=%d  手里不融冰=%s  商店不融冰=%s 耶拉=%s",
+    log("SX: [DRY] 6. 精锐薇薇安娜 %zu 个：缺变形同构体=%d 缺不融冰=%d  手里不融冰=%s  商店不融冰=%s 耶拉=%s",
         find_id(state, "chess_char_5_11_b").size(), miss_iso, miss_ice,
         owns_item(state, kIce) ? "yes" : "no",
         slot_of(state, "chess_item_4_10_e_a") >= 0 ? "有" : "无",
         slot_of(state, "chess_char_3_08_a") >= 0 ? "有" : "无");
-    log("SX: [DRY] ⑦ 魔王装备（两个进阶可靠怀表）  魔王=%s  怀表=%d",
+    log("SX: [DRY] 7. 魔王装备（两个进阶可靠怀表）  魔王=%s  怀表=%d",
         count_id(state, "chess_char_6_12_b") ? "精锐" :
             (count_id(state, "chess_char_6_12_a") ? "普通" : "没有"),
         [&]() {
@@ -4441,9 +4441,9 @@ void b_report(const State& state) {
         static const std::vector<std::string> kRune = {"chess_item_3_07_e_a",
                                                        "chess_item_3_07_e_b"};
         if (jians.empty()) {
-            log("SX: [DRY] ⑨ 锏装备  没有精锐锏");
+            log("SX: [DRY] 9. 锏装备  没有精锐锏");
         } else {
-            log("SX: [DRY] ⑨ 锏装备  inst=%d 变形同构体=%s 奥术法阵=%s（手里有法阵=%s 商店=%s）",
+            log("SX: [DRY] 9. 锏装备  inst=%d 变形同构体=%s 奥术法阵=%s（手里有法阵=%s 商店=%s）",
                 jians.front()->inst,
                 unit_wears(state, *jians.front(), kIso) ? "已装" : "缺",
                 unit_wears(state, *jians.front(), kRune) ? "已装" : "缺",
@@ -4455,7 +4455,7 @@ void b_report(const State& state) {
     }
     log("SX: [DRY] C 刷新可用=%s (price=%d free=%d)", can_refresh(state) ? "yes" : "no",
         state.refresh_price, state.free_refresh);
-    log("SX: [DRY] ⑩ 锏普通=%d 精锐=%d | 薇薇安娜普通=%d 精锐=%d | 魔王普通=%d 精锐=%d  拟态=%s 通讯机=%s",
+    log("SX: [DRY] 10. 锏普通=%d 精锐=%d | 薇薇安娜普通=%d 精锐=%d | 魔王普通=%d 精锐=%d  拟态=%s 通讯机=%s",
         count_id(state, "chess_char_6_14_a"), count_id(state, "chess_char_6_14_b"),
         count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"),
         count_id(state, "chess_char_6_12_a"), count_id(state, "chess_char_6_12_b"),
@@ -4463,9 +4463,9 @@ void b_report(const State& state) {
         slot_of(state, "chess_item_2_06_e_a") >= 0 ? "有" : "无");
 }
 
-// B 组决策：① 锏 -> ② 薇薇安娜 -> ③ 魔王 -> ④ 忍冬 -> ⑤ 仇白
-//           -> ⑥ 精锐薇薇安娜装备 -> ⑦ 魔王装备 -> 刷新
-// ⑨ 给精锐锏装备 变形同构体 + 奥术法阵
+// B 组决策：1. 锏 -> 2. 薇薇安娜 -> 3. 魔王 -> 4. 忍冬 -> 5. 仇白
+//           -> 6. 精锐薇薇安娜装备 -> 7. 魔王装备 -> 刷新
+// 9. 给精锐锏装备 变形同构体 + 奥术法阵
 //   奥术法阵手里没有（装备栏和锏身上都算）且商店有 -> 先买下来
 bool jian_equip_step(const State& state) {
     std::vector<const ItemInfo*> jians = find_id(state, "chess_char_6_14_b");
@@ -4478,7 +4478,7 @@ bool jian_equip_step(const State& state) {
     if (!unit_wears(state, *jian, kIso)) {
         const int equip = free_item_of(state, kIso);
         if (equip >= 0) {
-            log("SX: %s ⑨ 装 变形同构体 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
+            log("SX: %s 9. 装 变形同构体 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
                 jian->inst);
             send_equip(equip, jian->inst, -1);
             ++g_loop.equips;
@@ -4490,7 +4490,7 @@ bool jian_equip_step(const State& state) {
     if (!unit_wears(state, *jian, kRune)) {
         const int equip = free_item_of(state, kRune);
         if (equip >= 0) {
-            log("SX: %s ⑨ 装 奥术法阵 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
+            log("SX: %s 9. 装 奥术法阵 inst=%d -> 锏 inst=%d", loop_name(g_loop.kind), equip,
                 jian->inst);
             send_equip(equip, jian->inst, -1);
             ++g_loop.equips;
@@ -4506,7 +4506,7 @@ bool jian_equip_step(const State& state) {
 }
 
 // ---------------------------------------------------------------------------
-// ⑪ 变形同构体管理
+// 11. 变形同构体管理
 //
 // 装备席只有 5 格，而缪尔赛思一次给 3 颗 —— 很容易堵死。
 //   总数（含身上穿的）> 7  -> 直接销毁空闲的多余，直到回到 7
@@ -4558,7 +4558,7 @@ bool iso_manage_step(const State& state) {
         char key[64];
         snprintf(key, sizeof(key), "destroy %d", victim->inst);
         if (!equip_repeat_guard(key)) return false;
-        log("SX: %s ⑪ 变形同构体总数 %d > 7，销毁空闲的 inst=%d at (%d,%d)",
+        log("SX: %s 11. 变形同构体总数 %d > 7，销毁空闲的 inst=%d at (%d,%d)",
             loop_name(g_loop.kind), total, victim->inst, p0, p1);
         send_sell_xy(p0, p1);
         ++g_loop.sells;
@@ -4583,7 +4583,7 @@ bool iso_manage_step(const State& state) {
                 char key[64];
                 snprintf(key, sizeof(key), "mimic %d", spare->inst);
                 if (!equip_repeat_guard(key)) continue;
-                log("SX: %s ⑪ 变形同构体空闲 %zu 颗（总 %d），把 inst=%d 临时挂到 %s inst=%d",
+                log("SX: %s 11. 变形同构体空闲 %zu 颗（总 %d），把 inst=%d 临时挂到 %s inst=%d",
                     loop_name(g_loop.kind), free_ones.size(), total, spare->inst,
                     display_name(unit->id).c_str(), unit->inst);
                 send_equip(spare->inst, unit->inst, -1);
@@ -4596,7 +4596,7 @@ bool iso_manage_step(const State& state) {
     return false;
 }
 
-// ⑩ 拟态物质 / 简易通讯机 —— 等效于「再买一个同名普通」
+// 10. 拟态物质 / 简易通讯机 —— 等效于「再买一个同名普通」
 //     锏 / 薇薇安娜：已有 2 个普通且还没精锐 -> 拟态物质（chess_item_5_03_e_a）
 //     魔王        ：已有普通且还没精锐     -> 简易通讯机（chess_item_2_06_e_a）
 bool mimic_merge_step(const State& state) {
@@ -4631,7 +4631,7 @@ bool mimic_merge_step(const State& state) {
             char key[64];
             snprintf(key, sizeof(key), "mimic %d", equip);
             if (!equip_repeat_guard(key)) continue;
-            log("SX: %s ⑩ %s 装 %s inst=%d -> %s inst=%d（等效第三个同名）",
+            log("SX: %s 10. %s 装 %s inst=%d -> %s inst=%d（等效第三个同名）",
                 loop_name(g_loop.kind), plan.name,
                 display_name((*plan.items)[0]).c_str(), equip, plan.name, target->inst);
             send_equip(equip, target->inst, -1);
@@ -4721,13 +4721,13 @@ bool b_rules(const State& state) {
         // 装备栏管理：必要装备掉出网格 / 装备栏满 -> 先清非必要装备
         if (equip_hand_cleanup_step(state)) return true;
 
-        // ⑪ 先清变形同构体，别把装备席堵死
+        // 11. 先清变形同构体，别把装备席堵死
         if (iso_manage_step(state)) return true;
 
-        // ① 锏：有精锐+普通各一个且剩余 > 切换点 -> 先卖精锐
+        // 1. 锏：有精锐+普通各一个且剩余 > 切换点 -> 先卖精锐
         if (sell_elite_when_pair(state, "chess_char_6_14_a", true)) return true;
 
-        // ⑩ 拟态物质 / 简易通讯机：等效于再买一个同名普通
+        // 10. 拟态物质 / 简易通讯机：等效于再买一个同名普通
         if (mimic_merge_step(state)) return true;
 
         const std::string jian_elite = elite_of("chess_char_6_14_a");
@@ -4741,37 +4741,37 @@ bool b_rules(const State& state) {
             return true;
         }
 
-        // ② 薇薇安娜：已有精锐就不再买（普通版是废牌）
+        // 2. 薇薇安娜：已有精锐就不再买（普通版是废牌）
         if (count_id(state, "chess_char_5_11_b") == 0 &&
             buy("chess_char_5_11_a", false, "还没有精锐薇薇安娜才买")) {
             return true;
         }
 
-        // ③ 魔王：已有精锐魔王就**不买**多余的（不是买完再卖）
+        // 3. 魔王：已有精锐魔王就**不买**多余的（不是买完再卖）
         if (count_id(state, "chess_char_6_12_b") == 0 &&
             buy("chess_char_6_12_a", false, "还没有精锐魔王才买")) {
             return true;
         }
 
-        // ④ 忍冬：迅捷 < 230（受开关控制）
+        // 4. 忍冬：迅捷 < 230（受开关控制）
         if (g_switch_rendong.load() && state.swift >= 0 && state.swift < 230 &&
             buy("chess_char_3_13_a", true, "迅捷<230，买完卖掉")) {
             return true;
         }
 
-        // ⑤ 仇白：灵巧 < 490（受开关控制）
+        // 5. 仇白：灵巧 < 490（受开关控制）
         if (g_switch_qiubai.load() && state.skillful >= 0 && state.skillful < 490 &&
             buy("chess_char_4_23_a", true, "灵巧<490，买完卖掉")) {
             return true;
         }
 
-        // ⑥-pre 手里一个不融冰都没有：商店有不融冰或耶拉就先拿，不等精锐薇薇安娜
+        // 6. -pre 手里一个不融冰都没有：商店有不融冰或耶拉就先拿，不等精锐薇薇安娜
         if (!owns_item(state, kIce)) {
             if (buy("chess_item_4_10_e_a", false, "手里没有不融冰，先拿一件")) return true;
             if (buy("chess_char_3_08_a", true, "耶拉产不融冰，先拿一件")) return true;
         }
 
-        // ⑥ 精锐薇薇安娜：补齐 变形同构体 + 谢拉格不融冰
+        // 6. 精锐薇薇安娜：补齐 变形同构体 + 谢拉格不融冰
         {
             std::vector<const ItemInfo*> vivs = find_id(state, "chess_char_5_11_b");
             bool need_iso = false;
@@ -4781,7 +4781,7 @@ bool b_rules(const State& state) {
                 if (!unit_has(*unit, kIce)) need_ice = true;
             }
             if (need_iso || need_ice) {
-                log("SX: B循环 ⑥ 精锐薇薇安娜 %zu 个：缺变形同构体=%s 缺不融冰=%s", vivs.size(),
+                log("SX: B循环 6. 精锐薇薇安娜 %zu 个：缺变形同构体=%s 缺不融冰=%s", vivs.size(),
                     need_iso ? "yes" : "no", need_ice ? "yes" : "no");
                 if (need_iso) {
                     const int equip = free_instance(kIso);
@@ -4818,8 +4818,8 @@ bool b_rules(const State& state) {
             }
         }
 
-        // ⑥b 多余的谢拉格不融冰：挂到 逻各斯 / 黍（无论是否精锐）
-        //   精锐薇薇安娜还缺不融冰时不算多余，留给 ⑥。
+        // 6b 多余的谢拉格不融冰：挂到 逻各斯 / 黍（无论是否精锐）
+        //   精锐薇薇安娜还缺不融冰时不算多余，留给 6. 。
         {
             bool viv_need_ice = false;
             for (const ItemInfo* unit : find_id(state, "chess_char_5_11_b")) {
@@ -4843,7 +4843,7 @@ bool b_rules(const State& state) {
                             char key[64];
                             snprintf(key, sizeof(key), "stash %d", item.inst);
                             if (!equip_repeat_guard(key)) continue;
-                            log("SX: %s ⑥b 多余不融冰 inst=%d 挂到 %s inst=%d",
+                            log("SX: %s 6b 多余不融冰 inst=%d 挂到 %s inst=%d",
                                 loop_name(g_loop.kind), item.inst,
                                 display_name(unit->id).c_str(), unit->inst);
                             send_equip(item.inst, unit->inst, -1);
@@ -4856,7 +4856,7 @@ bool b_rules(const State& state) {
             }
         }
 
-        // ⑦ 魔王装备：两个「进阶的可靠怀表」（chess_item_4_11_e_b）
+        // 7. 魔王装备：两个「进阶的可靠怀表」（chess_item_4_11_e_b）
         //   不再装备变形同构体 + 迅捷作战粮
         {
             static const std::vector<std::string> kWatch = {"chess_item_4_11_e_b"};
@@ -4873,11 +4873,11 @@ bool b_rules(const State& state) {
                 if (worn < 2) {
                     if (equip_slot_full(*mosha)) {
                         if (g_loop.refreshes % 5 == 0) {
-                            log("SX: B循环 ⑦ 魔王 inst=%d 装备槽已满 (%zu 件)，可靠怀表 %d/2 装不上",
+                            log("SX: B循环 7. 魔王 inst=%d 装备槽已满 (%zu 件)，可靠怀表 %d/2 装不上",
                                 mosha->inst, mosha->slots.size(), worn);
                         }
                     } else {
-                        log("SX: B循环 ⑦ 魔王 inst=%d 缺可靠怀表（进阶）%d/2", mosha->inst, worn);
+                        log("SX: B循环 7. 魔王 inst=%d 缺可靠怀表（进阶）%d/2", mosha->inst, worn);
                         const int equip = free_instance(kWatch);
                         if (equip >= 0) {
                             char key[64];
@@ -4903,7 +4903,7 @@ bool b_rules(const State& state) {
         log("SX: %s coin=%d 不足 9，B 组不买（装备/清理照常）", loop_name(g_loop.kind), state.coin);
     }
 
-    // ⑧ 谢拉格 >= 100 且未激活：把 锏 / 魔王 / 哈洛德 放上场刷不融冰
+    // 8. 谢拉格 >= 100 且未激活：把 锏 / 魔王 / 哈洛德 放上场刷不融冰
     if (state.kjerag >= 100 && !state.kjerag_active) {
         if (g_loop.refreshes % 5 == 0) {
             log("SX: %s 谢拉格层数 %d 未激活，尝试把 锏/魔王/哈洛德 放上场", loop_name(g_loop.kind),
@@ -4911,7 +4911,7 @@ bool b_rules(const State& state) {
         }
         if (kjerag_step(state)) return true;
     }
-    // ⑨ 给精锐锏装备 变形同构体 + 奥术法阵
+    // 9. 给精锐锏装备 变形同构体 + 奥术法阵
     if (jian_equip_step(state)) return true;
     return deploy_elites_step(state);
 }
@@ -5437,7 +5437,7 @@ void draw(void*, const ArkFrameV1* frame) {
             g_loop_request.store(3);
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted("B 组循环 — ①锏 ②薇薇安娜 ③魔王 ④忍冬 ⑤仇白 ⑥薇薇安娜装备 ⑦魔王装备 / 刷新");
+        ImGui::TextUnformatted("B 组循环 — 1. 锏 2. 薇薇安娜 3. 魔王 4. 忍冬 5. 仇白 6. 薇薇安娜装备 7. 魔王装备 / 刷新");
         if (ImGui::Button(loop.running && loop.kind == kLoopAB ? "AB 运行中" : "一键 AB组循环",
                           ImVec2(140, 0))) {
             g_loop_request.store(4);
@@ -5465,13 +5465,13 @@ void draw(void*, const ArkFrameV1* frame) {
         }
         ImGui::SameLine();
         bool sw_rendong = g_switch_rendong.load();
-        if (ImGui::Checkbox("④忍冬", &sw_rendong)) {
+        if (ImGui::Checkbox("4. 忍冬", &sw_rendong)) {
             g_switch_rendong.store(sw_rendong);
             log("SX: 开关 忍冬 -> %s", sw_rendong ? "ON" : "OFF");
         }
         ImGui::SameLine();
         bool sw_qiubai = g_switch_qiubai.load();
-        if (ImGui::Checkbox("⑤仇白", &sw_qiubai)) {
+        if (ImGui::Checkbox("5. 仇白", &sw_qiubai)) {
             g_switch_qiubai.store(sw_qiubai);
             log("SX: 开关 仇白 -> %s", sw_qiubai ? "ON" : "OFF");
         }
@@ -5483,7 +5483,7 @@ void draw(void*, const ArkFrameV1* frame) {
         }
         ImGui::SameLine();
         bool sw_food = g_switch_food.load();
-        if (ImGui::Checkbox("⑦作战粮/卡涅利安", &sw_food)) {
+        if (ImGui::Checkbox("7. 作战粮/卡涅利安", &sw_food)) {
             g_switch_food.store(sw_food);
             log("SX: 开关 作战粮/卡涅利安 -> %s", sw_food ? "ON" : "OFF");
         }
@@ -5556,10 +5556,10 @@ void draw(void*, const ArkFrameV1* frame) {
 
     // ---- B 组 ----
     ImGui::Separator();
-    if (ImGui::CollapsingHeader("B 组 — 单步（① .. ⑦）")) {
+    if (ImGui::CollapsingHeader("B 组 — 单步（1. 到 7.）")) {
         ImGui::Text("B 组 — 资金 > 8 才做（当前 coin=%d）", state.coin);
 
-        button("① 买 锏", buy_sell_if_elite("chess_char_6_14_a"),
+        button("1. 买 锏", buy_sell_if_elite("chess_char_6_14_a"),
                "已有精锐锏就把买到的普通立刻卖掉");
         ImGui::SameLine();
         ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_6_14_a"),
@@ -5567,50 +5567,50 @@ void draw(void*, const ArkFrameV1* frame) {
 
         Cmd viv = make(Op::Buy, "chess_char_5_11_a");
         viv.limit = 3;
-        button("② 买 薇薇安娜", viv, "持有上限 3");
+        button("2. 买 薇薇安娜", viv, "持有上限 3");
         ImGui::SameLine();
         ImGui::Text("普通=%d 精英=%d", count_id(state, "chess_char_5_11_a"),
                     count_id(state, "chess_char_5_11_b"));
 
         Cmd mo = make(Op::Buy, "chess_char_6_12_a");
         mo.skip_if_elite = true;
-        button("③ 买 魔王", mo, "已有精锐魔王就不买");
+        button("3. 买 魔王", mo, "已有精锐魔王就不买");
         ImGui::SameLine();
         ImGui::Text("普通=%d 精英=%d", count_id(state, "chess_char_6_12_a"),
                     count_id(state, "chess_char_6_12_b"));
 
-        button("④ 买 忍冬（买完就卖）", buy_and_sell("chess_char_3_13_a"), "迅捷 < 230 才买；产出层数后立刻卖掉");
+        button("4. 买 忍冬（买完就卖）", buy_and_sell("chess_char_3_13_a"), "迅捷 < 230 才买；产出层数后立刻卖掉");
         ImGui::SameLine();
         button("卖 最新一颗", make(Op::SellNewest), "手动补刀：卖上一次「买」抓到的那颗");
         ImGui::SameLine();
-        button("⑤ 买 仇白（买完就卖）", buy_and_sell("chess_char_4_23_a"),
+        button("5. 买 仇白（买完就卖）", buy_and_sell("chess_char_4_23_a"),
                "灵巧 < 490 才买；和忍冬一样买完立刻卖掉");
 
-        button("⑥ 买 缪尔赛思（买完就卖）", buy_and_sell("chess_char_6_19_a"),
+        button("6. 买 缪尔赛思（买完就卖）", buy_and_sell("chess_char_6_19_a"),
                "产出 3 颗变形同构体，然后立刻卖掉本体");
         ImGui::SameLine();
-        button("⑥ 买 耶拉（买完就卖）", buy_and_sell("chess_char_3_08_a"),
+        button("6. 买 耶拉（买完就卖）", buy_and_sell("chess_char_3_08_a"),
                "产出谢拉格不融冰，然后立刻卖掉本体");
         ImGui::SameLine();
-        button("⑥ 买 不融冰", make(Op::Buy, "chess_item_4_10_e_a"), "装备，直接买不用卖");
+        button("6. 买 不融冰", make(Op::Buy, "chess_item_4_10_e_a"), "装备，直接买不用卖");
         ImGui::SameLine();
-        button("⑥ 买 变形同构体", make(Op::Buy, "chess_item_6_03_e_a"), "装备，直接买不用卖");
+        button("6. 买 变形同构体", make(Op::Buy, "chess_item_6_03_e_a"), "装备，直接买不用卖");
 
-        button("⑥ 装 变形同构体", make(Op::EquipRoutine, "chess_char_5_11_b",
+        button("6. 装 变形同构体", make(Op::EquipRoutine, "chess_char_5_11_b",
                                         "chess_item_6_03_e_a,chess_item_6_09_e_b"),
                "给所有精锐薇薇安娜");
         ImGui::SameLine();
-        button("⑥ 装 不融冰",
+        button("6. 装 不融冰",
                make(Op::EquipRoutine, "chess_char_5_11_b",
                     "chess_item_4_10_e_a,chess_item_4_10_e_b,chess_item_5_02_e_b"),
                "给所有精锐薇薇安娜");
 
-        button("⑦ 买 迅捷作战粮", make(Op::Buy, "chess_item_3_04_e_a"), "装备，直接买不用卖；迅捷 >= 230 才买");
+        button("7. 买 迅捷作战粮", make(Op::Buy, "chess_item_3_04_e_a"), "装备，直接买不用卖；迅捷 >= 230 才买");
         ImGui::SameLine();
-        button("⑦ 买 卡涅利安（买完就卖）", buy_and_sell("chess_char_3_02_a"),
+        button("7. 买 卡涅利安（买完就卖）", buy_and_sell("chess_char_3_02_a"),
                "产出迅捷作战粮，然后立刻卖掉本体");
         ImGui::SameLine();
-        button("⑦ 装 变形同构体+作战粮 → 魔王",
+        button("7. 装 变形同构体+作战粮 → 魔王",
                make(Op::EquipRoutine, "chess_char_6_12_b",
                     "chess_item_6_03_e_a,chess_item_6_09_e_b,chess_item_3_04_e_a"),
                "两颗都装上");
