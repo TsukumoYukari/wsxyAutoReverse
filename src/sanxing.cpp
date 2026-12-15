@@ -2641,8 +2641,112 @@ bool try_deploy(const State& state, int inst, const char* tag) {
     return do_move(state, inst, target0, target1, dir, tag);
 }
 
-// 备战席满时的腾位：场上还有空位，就把一名备战席单位放上去。
-// 优先 逻各斯 / 魔王 / 薇薇安娜，都没有就随便放一个。
+// ---------------------------------------------------------------------------
+// 必要干员判定
+//
+//   核心      ：逻各斯 / 魔王 / 薇薇安娜 / 锏
+//   盟约激活者：投资人（需 3 种）/ 灵巧（需 2 种）/ 奇迹（需 2 种）/ 远见（全部留）
+//   超过激活所需「种」数的盟约干员 = 多余，可以卖。
+//   「种」按 base id 算：同一种的普通版和精锐版算 1 种。
+
+const char* const kInvestKinds[] = {
+    "chess_char_2_15",  // 锡人
+    "chess_char_4_19",  // 山
+    "chess_char_5_08",  // 凛御银灰
+    "chess_char_5_19",  // 老鲤
+    "chess_char_5_21",  // 可露希尔
+};
+const char* const kSkillfulKinds[] = {
+    "chess_char_1_13",  // 霜叶
+    "chess_char_2_11",  // 云迹
+    "chess_char_2_14",  // 承曦格雷伊
+    "chess_char_3_15",  // 水灯心
+    "chess_char_3_26",  // 奥尔佳
+    "chess_char_4_11",  // 水月
+    "chess_char_4_23",  // 仇白
+    "chess_char_4_26",  // 华法琳
+    "chess_char_5_06",  // 佩佩
+    "chess_char_5_08",  // 凛御银灰
+    "chess_char_5_16",  // 隐德来希
+    "chess_char_6_20",  // 帕拉斯
+};
+const char* const kMiraKinds[] = {
+    "chess_char_2_07",  // 复奏
+    "chess_char_2_11",  // 云迹
+    "chess_char_2_19",  // 星极
+    "chess_char_3_08",  // 耶拉
+    "chess_char_3_17",  // 吉星
+    "chess_char_4_25",  // 安洁莉娜
+    "chess_char_5_02",  // 怒潮凛冬
+    "chess_char_5_14",  // 维娜·维多利亚
+    "chess_char_5_26",  // 阿米娅
+    "chess_char_6_11",  // 遥
+};
+const char* const kVisiKinds[] = {
+    "chess_char_2_17",  // 渡桥
+    "chess_char_3_16",  // 空弦
+    "chess_char_3_21",  // 历阵锐枪芬
+    "chess_char_3_22",  // 凯瑟琳
+    "chess_char_4_27",  // 寒檀
+    "chess_char_5_01",  // 纯烬艾雅法拉
+    "chess_char_5_05",  // 黍
+    "chess_char_6_08",  // 逻各斯
+    "chess_char_6_10",  // 妮芙
+};
+
+struct BondKindRule {
+    const char* label;
+    int quota;                 // 需要几种干员才激活；0 = 不设多余线，全部保留
+    const char* const* kinds;
+    size_t count;
+};
+
+const BondKindRule kBondKindRules[] = {
+    {"投资人", 3, kInvestKinds, sizeof(kInvestKinds) / sizeof(kInvestKinds[0])},
+    {"灵巧", 2, kSkillfulKinds, sizeof(kSkillfulKinds) / sizeof(kSkillfulKinds[0])},
+    {"奇迹", 2, kMiraKinds, sizeof(kMiraKinds) / sizeof(kMiraKinds[0])},
+    {"远见", 0, kVisiKinds, sizeof(kVisiKinds) / sizeof(kVisiKinds[0])},
+};
+
+std::string base_char_id(const std::string& id) {
+    if (has_suffix(id, "_a") || has_suffix(id, "_b")) return id.substr(0, id.size() - 2);
+    return id;
+}
+
+bool kind_in_rule(const std::string& base, const BondKindRule& rule) {
+    for (size_t index = 0; index < rule.count; ++index) {
+        if (base == rule.kinds[index]) return true;
+    }
+    return false;
+}
+
+int bond_kinds_owned(const State& state, const BondKindRule& rule) {
+    std::set<std::string> seen;
+    for (const ItemInfo& unit : state.chars) {
+        const std::string base = base_char_id(unit.id);
+        if (kind_in_rule(base, rule)) seen.insert(base);
+    }
+    return static_cast<int>(seen.size());
+}
+
+// true = 不可卖（核心或盟约还差它）；false = 不必要 / 多余，可以卖。
+bool unit_is_necessary(const State& state, const std::string& id) {
+    const std::string base = base_char_id(id);
+    if (base == "chess_char_6_08" || base == "chess_char_6_12" ||
+        base == "chess_char_5_11" || base == "chess_char_6_14") {
+        return true;   // 逻各斯 / 魔王 / 薇薇安娜 / 锏
+    }
+    for (const BondKindRule& rule : kBondKindRules) {
+        if (!kind_in_rule(base, rule)) continue;
+        if (rule.quota <= 0) return true;                                // 不设上限：全部留
+        if (bond_kinds_owned(state, rule) <= rule.quota) return true;    // 还没超过激活线
+    }
+    return false;
+}
+
+// 备战席满时的腾位：
+//   场上有空位 -> 放一名备战席单位上场（优先 逻各斯 / 魔王 / 薇薇安娜）
+//   场上也满   -> 卖掉一名不必要（多余）的备战席单位
 // 返回 true 表示已经发出动作，调用方应放弃本轮买入、等状态刷新。
 ULONGLONG g_bench_relief_ms = 0;
 
@@ -2660,7 +2764,32 @@ bool bench_relief_step(const State& state) {
         if (on_field(state, q0, q1)) ++field_count;
     }
     if (field_count >= kDeployCap) {
-        log("SX: 备战席满，场上 %d/%d 也满 —— 放不上去了", field_count, kDeployCap);
+        // 场上也满 —— 卖一名「不必要 / 多余」的备战席单位腾位
+        const PosInfo* victim = nullptr;
+        for (const PosInfo& entry : state.positions) {
+            if (entry.type != 0 || entry.packed > 0) continue;   // 只要备战席
+            if (unit_is_necessary(state, entry.id)) continue;
+            victim = &entry;
+            break;
+        }
+        if (!victim) {
+            log("SX: 备战席满，场上 %d/%d 也满 —— 没有可卖的多余干员", field_count, kDeployCap);
+            return false;
+        }
+        if (!g_allow_sell.load()) {
+            log("SX: 备战席满，需要卖 %s 腾位，但「允许卖棋」没开",
+                display_name(victim->id).c_str());
+            return false;
+        }
+        int x = 0;
+        int y = 0;
+        if (!resolve_pos(state, *victim, &x, &y, nullptr)) return false;
+        log("SX: 备战席满，场上 %d/%d 也满 —— 卖掉不必要 %s (inst=%d) at (%d,%d) 腾位",
+            field_count, kDeployCap, display_name(victim->id).c_str(), victim->inst, x, y);
+        if (send_sell_xy(x, y)) {
+            g_bench_relief_ms = now;
+            return true;
+        }
         return false;
     }
 
