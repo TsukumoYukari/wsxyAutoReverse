@@ -4415,10 +4415,10 @@ void b_report(const State& state) {
         count_id(state, "chess_char_6_14_b"));
     const int viv_total =
         count_id(state, "chess_char_5_11_a") + count_id(state, "chess_char_5_11_b");
-    log("AR: [DRY] 2. 薇薇安娜  商店=%s 普通=%d 精锐=%d  上限=%d（有精锐就不买）",
+    log("AR: [DRY] 2. 薇薇安娜  商店=%s 普通=%d 精锐=%d  精锐上限=%d（合计到 %d 份为止）",
         slot_of(state, "chess_char_5_11_a") >= 0 ? "有" : "无",
         count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"),
-        g_viv_limit.load());
+        g_viv_limit.load(), g_viv_limit.load() * 3);
     (void)viv_total;
     log("AR: [DRY] 3. 魔王      商店=%s 已有精锐=%d（有精锐就不买）",
         slot_of(state, "chess_char_6_12_a") >= 0 ? "有" : "无", count_id(state, "chess_char_6_12_b"));
@@ -4655,7 +4655,10 @@ bool mimic_merge_step(const State& state) {
     };
 
     for (const Plan& plan : kPlans) {
-        if (count_id(state, plan.elite) >= 1) continue;          // 已经是精锐，不需要
+        // 薇薇安娜的「上限」是精锐个数，其余牌 1 个精锐就够
+        const int elite_goal =
+            strcmp(plan.base, "chess_char_5_11_a") == 0 ? g_viv_limit.load() : 1;
+        if (count_id(state, plan.elite) >= elite_goal) continue;
         if (count_id(state, plan.base) < plan.need_normal) continue;
         std::vector<const ItemInfo*> units = find_id(state, plan.base);
         if (units.empty()) continue;
@@ -4779,12 +4782,16 @@ bool b_rules(const State& state) {
             return true;
         }
 
-        // 2. 薇薇安娜：持有达到上限（界面下拉 1~3）或已有精锐就不再买
+        // 2. 薇薇安娜：界面上限 = 想要的「精锐」个数（1~3）。
+        //    普通版按合成需要自动攒：3 份同名三合一才出精锐，
+        //    所以普通+精锐合计的上限是 上限 × 3。
+        //    （以前把上限直接当持有总数：设 1 时只买 1 个普通，三合一和拟态物质两条路都够不着，
+        //      精锐永远出不来）
         const int viv_limit = g_viv_limit.load();
-        const int viv_total =
-            count_id(state, "chess_char_5_11_a") + count_id(state, "chess_char_5_11_b");
-        if (count_id(state, "chess_char_5_11_b") == 0 && viv_total < viv_limit &&
-            buy("chess_char_5_11_a", false, "还没到持有上限，也还没有精锐薇薇安娜")) {
+        const int viv_elite = count_id(state, "chess_char_5_11_b");
+        const int viv_total = count_id(state, "chess_char_5_11_a") + viv_elite;
+        if (viv_elite < viv_limit && viv_total < viv_limit * 3 &&
+            buy("chess_char_5_11_a", false, "没到精锐上限，普通攒到 3 份合精锐")) {
             return true;
         }
 
@@ -5617,7 +5624,10 @@ void draw(void*, const ArkFrameV1* frame) {
             log("AR: 锏/逻各斯 切换点 -> %d 秒", switch_sec);
         }
         ImGui::SameLine();
-        ImGui::TextUnformatted("薇薇安娜上限");
+        ImGui::TextUnformatted("薇薇安娜精锐上限");
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("想要几个精锐薇薇安娜（1~3）；普通版会按合成需要自动攒够 3 份");
+        }
         ImGui::SameLine();
         {
             static const char* kVivLimits[] = {"1 个", "2 个", "3 个"};
@@ -5627,7 +5637,8 @@ void draw(void*, const ArkFrameV1* frame) {
             ImGui::SetNextItemWidth(110);
             if (ImGui::Combo("##vivlimit", &viv_limit, kVivLimits, 3)) {
                 g_viv_limit.store(viv_limit + 1);
-                log("AR: 薇薇安娜上限 -> %d 个", viv_limit + 1);
+                log("AR: 薇薇安娜精锐上限 -> %d 个（普通合计最多 %d 份）", viv_limit + 1,
+                    (viv_limit + 1) * 3);
             }
         }
         ImGui::TextColored(loop.running ? ImVec4(0.4f, 1, 0.5f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
@@ -5698,11 +5709,12 @@ void draw(void*, const ArkFrameV1* frame) {
                     count_id(state, "chess_char_6_14_b"));
 
         Cmd viv = make(Op::Buy, "chess_char_5_11_a");
-        viv.limit = g_viv_limit.load();
-        button("2. 买 薇薇安娜", viv, "持有上限按界面的「薇薇安娜上限」下拉（1~3）");
+        viv.limit = g_viv_limit.load() * 3;   // 上限是精锐个数 → 普通可以攒到 3 份
+        button("2. 买 薇薇安娜", viv, "持有合计按「精锐上限 × 3」拦（3 份同名合一个精锐）");
         ImGui::SameLine();
-        ImGui::Text("普通=%d 精英=%d  上限=%d", count_id(state, "chess_char_5_11_a"),
-                    count_id(state, "chess_char_5_11_b"), g_viv_limit.load());
+        ImGui::Text("普通=%d 精英=%d  精锐上限=%d（合计到 %d）", count_id(state, "chess_char_5_11_a"),
+                    count_id(state, "chess_char_5_11_b"), g_viv_limit.load(),
+                    g_viv_limit.load() * 3);
 
         Cmd mo = make(Op::Buy, "chess_char_6_12_a");
         mo.skip_if_elite = true;
