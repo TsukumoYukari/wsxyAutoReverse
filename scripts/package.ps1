@@ -2,7 +2,7 @@
 #
 # Ships release artifacts only: no game data (*.csv), no sources, no build junk.
 #   .\scripts\package.ps1
-#   .\scripts\package.ps1 -Zip .\dist\AutoReverse-1.0.1-win-x64.zip
+#   .\scripts\package.ps1 -Zip .\dist\AutoReverse-1.0.2-win-x64.zip
 [CmdletBinding()]
 param(
     [string]$Dll = 'dist\plugins\AutoReverse.dll',
@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Version = '1.0.1'   # keep in sync with kVersion in src\autoreverse.cpp and CHANGELOG top
+$Version = '1.0.2'   # keep in sync with kVersion in src\autoreverse.cpp and CHANGELOG top
 
 if (-not $Zip) {
     $Zip = Join-Path $Root ("dist\AutoReverse-{0}-win-x64.zip" -f $Version)
