@@ -50,7 +50,7 @@
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.0.2";
+constexpr const char* kVersion = "1.0.3";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
