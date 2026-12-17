@@ -4307,10 +4307,7 @@ bool swire_coin_step(const State& state) {
         log("AR: %s A 诗怀雅在店里，但 coin=%d < price=%d，这轮不买", tag, state.coin, price);
         return false;
     }
-    if (g_gate_coin.load() && state.coin <= 8) {
-        log("AR: %s A 诗怀雅 coin=%d 不足 9，这轮不买（盟约之币照挂）", tag, state.coin);
-        return false;
-    }
+    // A 组无金币门槛：只要买得起（coin >= price）就买，不吃 coin>8 那一档
     if (!g_allow_sell.load()) {
         log("AR: %s A 诗怀雅要买完就卖，但「允许卖棋」没开，跳过", tag);
         return false;
