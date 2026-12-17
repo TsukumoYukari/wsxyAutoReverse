@@ -1584,6 +1584,9 @@ bool try_sell_elite(const State& state, const std::string& base, int need_normal
 int iso_total(const State& state);
 // 定义在 A 组诗怀雅那一段（exec 的手动按钮要用）
 bool wear_coin_step(const State& state, const char* tag, bool live);
+// 定义在装备区（mira_idol_step 要先判槽满 / 防重发）
+bool equip_repeat_guard(const std::string& key);
+bool equip_slot_full(const ItemInfo& unit);
 
 // 三选一（买满 3 个同名普通干员后触发）
 //
@@ -4064,15 +4067,22 @@ bool mira_idol_step(const State& state) {
     if (yunji.empty()) yunji = find_id(state, "chess_char_2_11_b");
 
     // 1) 库存有空闲身份牌 -> 先装上
-    if (!yunji.empty() && !unit_wears(state, *yunji.front(), kIdol)) {
+    //    云迹装备槽满了就跳过这一步（别每 tick 重发：之前把循环卡死在这里）
+    //    身份牌留给 C 组的雪猎：等买到普通雪猎时由 c_rules 挂上去
+    if (!yunji.empty() && !unit_wears(state, *yunji.front(), kIdol) &&
+        !equip_slot_full(*yunji.front())) {
         const int equip = free_item_of(state, kIdol);
         if (equip >= 0) {
-            log("AR: %s A 装 随身身份牌 inst=%d -> 云迹 inst=%d", loop_name(g_loop.kind), equip,
-                yunji.front()->inst);
-            send_equip(equip, yunji.front()->inst, -1);
-            ++g_loop.equips;
-            publish_loop("装云迹", "");
-            return true;
+            char key[64];
+            snprintf(key, sizeof(key), "idol %d", equip);
+            if (equip_repeat_guard(key)) {
+                log("AR: %s A 装 随身身份牌 inst=%d -> 云迹 inst=%d", loop_name(g_loop.kind),
+                    equip, yunji.front()->inst);
+                send_equip(equip, yunji.front()->inst, -1);
+                ++g_loop.equips;
+                publish_loop("装云迹", "");
+                return true;
+            }
         }
     }
 
