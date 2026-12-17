@@ -92,8 +92,18 @@ void log(const char* format, ...) {
 // ---------------------------------------------------------------------------
 // step marker: written before every risky managed call, cleared after.
 // if the game freezes, ar_step.txt names the exact call that was running.
+//
+// 写盘方式：内存映射 512 字节，之后每次只 memcpy —— 没有 fopen/fwrite/fclose。
+// 以前每次标记都是一次 fopen("wb") 截断重建 + fwrite + fclose，
+// 状态刷新 5 次/秒 × 20 次标记 = 100 次文件开写关/秒，全在游戏主线程上。
+// 映射之后外部照样能实时读到内容（崩溃定位不受影响）。
 
 std::mutex g_step_mutex;
+
+constexpr size_t kStepViewBytes = 512;
+HANDLE g_step_map = nullptr;
+char* g_step_view = nullptr;
+std::string g_step_last;
 
 std::string root_path() {
     if (!g_host || !g_host->root_directory) return {};
@@ -103,7 +113,48 @@ std::string root_path() {
     return path;
 }
 
+void step_map_open() {
+    if (g_step_view) return;
+    const std::string path = root_path() + "ar_step.txt";
+    if (path.size() <= 2) return;
+    HANDLE file = CreateFileA(path.c_str(), GENERIC_READ | GENERIC_WRITE,
+                              FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    HANDLE mapping = CreateFileMappingA(file, nullptr, PAGE_READWRITE, 0,
+                                       static_cast<DWORD>(kStepViewBytes), nullptr);
+    if (mapping) {
+        void* view = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, kStepViewBytes);
+        if (view) {
+            g_step_view = static_cast<char*>(view);
+            g_step_map = mapping;
+        } else {
+            CloseHandle(mapping);
+        }
+    }
+    CloseHandle(file);
+}
+
+void step_map_close() {
+    if (g_step_view) UnmapViewOfFile(g_step_view);
+    if (g_step_map) CloseHandle(g_step_map);
+    g_step_view = nullptr;
+    g_step_map = nullptr;
+    g_step_last.clear();
+}
+
 void step_write(const std::string& text) {
+    if (!g_step_view) step_map_open();
+    if (g_step_view) {
+        if (text == g_step_last) return;   // 内容没变就不动
+        g_step_last = text;
+        const size_t size =
+            text.size() < kStepViewBytes - 1 ? text.size() : kStepViewBytes - 1;
+        memcpy(g_step_view, text.data(), size);
+        memset(g_step_view + size, 0, kStepViewBytes - size);
+        return;
+    }
+    // 映射失败（目录不可写等）时的旧路径
     const std::string path = root_path() + "ar_step.txt";
     if (path.size() <= 2) return;
     FILE* file = nullptr;
@@ -5132,6 +5183,8 @@ void post_buy_tick(const State& state) {
 void poll_flag_commands() {
     const std::string path = root_path() + "ar_cmd.txt";
     if (path.size() <= 2) return;
+    // 绝大多数时候没有这个文件：先查属性就回去，不开文件
+    if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
     FILE* file = nullptr;
     if (fopen_s(&file, path.c_str(), "rb") != 0 || !file) return;
     std::string body;
@@ -5920,6 +5973,7 @@ ARK_EXPORT bool ark_plugin_shutdown() {
     g_original_update = nullptr;
     g_binding = {};
     log("AR: shutdown");
+    step_map_close();
     g_host = nullptr;
     return true;
 }
