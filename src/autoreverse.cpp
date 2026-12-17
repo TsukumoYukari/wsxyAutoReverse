@@ -4060,6 +4060,8 @@ bool perform_buy(const State& state, const char* id, bool sell_after, const char
 
 // A 组：奇迹层数 < 328 时，买随身身份牌装上云迹
 bool mira_idol_step(const State& state) {
+    // 奇迹已经够了（>= 328）—— 这一步整个不进：不装也不买
+    if (state.mira < 0 || state.mira >= 328) return false;
     static const std::vector<std::string> kIdol = {"chess_item_1_04_e_a",
                                                    "chess_item_1_04_e_b"};
     // 云迹优先普通版，没有就精锐版
@@ -4087,8 +4089,7 @@ bool mira_idol_step(const State& state) {
     }
 
     // 2) 奇迹 < 328 且商店有 -> 买
-    if (state.mira >= 0 && state.mira < 328 &&
-        perform_buy(state, "chess_item_1_04_e_a", false, "奇迹<328，补随身身份牌")) {
+    if (perform_buy(state, "chess_item_1_04_e_a", false, "奇迹<328，补随身身份牌")) {
         return true;
     }
     return false;
