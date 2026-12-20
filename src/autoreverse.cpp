@@ -50,7 +50,7 @@
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.0.6";
+constexpr const char* kVersion = "1.1.0";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -287,6 +287,7 @@ constexpr BuiltinName kBuiltinNames[] = {
     {"chess_char_2_14_a", "承曦格雷伊"},
     {"chess_char_3_27_a", "诗怀雅"},         // 1202 更新后加入（3_27 从青枳换成她）
     {"chess_char_4_02_a", "艾雅法拉"},
+    {"chess_char_2_05_a", "雪猎"},           {"chess_char_1_06_a", "角峰"},
     {"chess_item_6_03_e_a", "变形同构体"},    {"chess_item_6_09_e_b", "变形同构体·精锐"},
     {"chess_item_4_10_e_a", "谢拉格不融冰"},   {"chess_item_4_10_e_b", "谢拉格不融冰·精锐"},
     {"chess_item_5_02_e_b", "谢拉格不融冰·精锐"},
@@ -303,6 +304,9 @@ bool has_suffix(const std::string& text, const char* suffix) {
 }
 
 bool is_char_id(const std::string& id) { return id.rfind("chess_char_", 0) == 0; }
+// 自编干员（DIY）：chess_char_{5,6}_diy{1..6}{_a,_b}。
+// D 组里 12 个槽位（普通 / 精锐各 12 个 id）全当同一只「赤刃明霄陈」。
+bool is_diy_id(const std::string& id) { return id.find("_diy") != std::string::npos; }
 std::vector<std::string> split_csv(const std::string& line) {
     std::vector<std::string> out;
     std::string cell;
@@ -390,6 +394,7 @@ void load_meta() {
 }
 
 std::string display_name(const std::string& id) {
+    if (is_diy_id(id)) return has_suffix(id, "_b") ? "赤刃明霄陈·精锐" : "赤刃明霄陈";
     const auto it = g_meta.find(id);
     if (it != g_meta.end() && !it->second.name.empty()) return it->second.name;
     // CSV 里精锐行没有名字，回查它的普通版
@@ -981,6 +986,27 @@ std::vector<const ItemInfo*> find_id(const State& state, const std::string& id) 
     return out;
 }
 
+// 赤刃明霄陈（所有 diy 槽位都算同一只）
+int count_diy(const State& state, bool elite_only) {
+    int total = 0;
+    for (const ItemInfo& unit : state.chars) {
+        if (!is_diy_id(unit.id)) continue;
+        if (elite_only && !has_suffix(unit.id, "_b")) continue;
+        ++total;
+    }
+    return total;
+}
+
+std::vector<const ItemInfo*> find_diy(const State& state, bool elite_only) {
+    std::vector<const ItemInfo*> out;
+    for (const ItemInfo& unit : state.chars) {
+        if (!is_diy_id(unit.id)) continue;
+        if (elite_only && !has_suffix(unit.id, "_b")) continue;
+        out.push_back(&unit);
+    }
+    return out;
+}
+
 bool is_worn(const State& state, int equip_inst) {
     for (const ItemInfo& unit : state.chars) {
         for (int slot : unit.slots) {
@@ -1252,11 +1278,15 @@ std::atomic<bool> g_switch_eyja{true};      // B 组 2b. 艾雅法拉（不勾�
 //   4 = 三合一后立即出售那张精锐（普通一直攒着，三合一成了精锐就卖掉它）
 // 逻各斯 / 锏 只在「切换前」（剩余 > 切换点）吃这里的设置；切换后一律按 3 的老规矩。
 std::atomic<int> g_policy_logos{2};    // 逻各斯
-std::atomic<int> g_policy_jian{2};     // 锏
+std::atomic<int> g_policy_jian{4};     // 锏（D 组默认 4 = 三合一卖精锐）
 std::atomic<int> g_policy_shu{2};      // 黍
 std::atomic<int> g_policy_swire{1};    // 诗怀雅（默认 1 = 买完就卖，换盟约之币）
 std::atomic<int> g_policy_rendong{1};  // 忍冬
-std::atomic<int> g_policy_qiubai{1};   // 仇白
+std::atomic<int> g_policy_qiubai{4};   // 仇白（D 组默认 4）
+std::atomic<int> g_policy_xuelie{4};   // 雪猎（D 组）
+std::atomic<int> g_policy_jiaofeng{4}; // 角峰（D 组）
+// 赤刃明霄陈（diy）精锐上限，跟薇薇安娜同一套语义：普通版按三合一攒到 上限 × 3 份
+std::atomic<int> g_diy_limit{1};
 
 // 策略卡表：base 是 _a 基础 id；sw 非空表示这张卡受某个开关控制（关掉就永远不买）
 struct SellPolicyCard {
@@ -1273,6 +1303,8 @@ const SellPolicyCard kSellPolicies[] = {
     {"chess_char_3_27_a", "诗怀雅", &g_policy_swire, nullptr, false},
     {"chess_char_3_13_a", "忍冬", &g_policy_rendong, &g_switch_rendong, false},
     {"chess_char_4_23_a", "仇白", &g_policy_qiubai, &g_switch_qiubai, false},
+    {"chess_char_2_05_a", "雪猎", &g_policy_xuelie, nullptr, false},
+    {"chess_char_1_06_a", "角峰", &g_policy_jiaofeng, nullptr, false},
 };
 // 锏 / 逻各斯 的买卖策略切换点（秒）：
 //   剩余 > 这个值  -> 凑「精锐+普通」对，然后卖精锐
@@ -1654,6 +1686,18 @@ bool equip_slot_full(const ItemInfo& unit);
 //
 // 策略：有 A/B 组要的就选它；一个都不要就随便选第一个，然后立刻卖掉。
 
+// 当前 / 最近一次循环的种类（loop_start 写，loop_finish 清 0）。
+// 三选一优先级、仇白的切换点都要按「跑的是哪一组」切换。
+enum LoopKind {
+    kLoopNone = 0,
+    kLoopA = 1,       // 逻各斯 / 黍 / 刷新
+    kLoopB = 2,       // 锏..7. / 刷新
+    kLoopAB = 3,      // A 组优先，落空转 B 组，再落空才刷新
+    kLoopABVisi = 4,  // 同 AB，但远见层数 < 150 时跳过 B 组
+    kLoopD = 5,       // D 组：陈 / 锏 / 雪猎 / 角峰 / 仇白 / 魔王
+};
+std::atomic<int> g_loop_kind{0};
+
 // A 组在前，B 组按 1. 到 7. 的顺序。普通版和精英版都认。
 // mode: 0 = 留着 / 1 = 已有精锐就把这颗普通卖掉 / 2 = 拿完就卖（燃料干员）
 struct ChoiceTarget {
@@ -1679,6 +1723,30 @@ const ChoiceTarget kChoiceTargets[] = {
     {"chess_item_3_04_e_a", 0},  // 迅捷作战粮：留着
 };
 
+// D 组的三选一优先级（只在 D 循环里生效）：按 ① → ⑤ 的顺序
+//   赤刃明霄陈（diy，模式 1：精锐到上限就把普通卖掉）→ 锏 → 雪猎 → 角峰 → 仇白 → 魔王
+//   → 缪尔赛思（同 B 组：拿完就卖，出同构体）→ 不融冰 / 变形同构体
+const ChoiceTarget kChoiceTargetsD[] = {
+    {"diy", 1},                  // 赤刃明霄陈（所有 diy 槽位）
+    {"chess_char_6_14_a", 1},    // ② 锏
+    {"chess_char_2_05_a", 1},    // ② 雪猎
+    {"chess_char_1_06_a", 1},    // ② 角峰
+    {"chess_char_4_23_a", 1},    // ③ 仇白
+    {"chess_char_6_12_a", 1},    // ⑤ 魔王
+    {"chess_char_6_19_a", 2},    // 缪尔赛思：拿完就卖（出同构体）
+    {"chess_item_4_10_e_a", 0},  // 谢拉格不融冰：留着
+    {"chess_item_6_03_e_a", 0},  // 变形同构体：留着
+};
+
+const ChoiceTarget* active_choice_targets(size_t* count) {
+    if (g_loop_kind.load() == kLoopD) {
+        *count = sizeof(kChoiceTargetsD) / sizeof(kChoiceTargetsD[0]);
+        return kChoiceTargetsD;
+    }
+    *count = sizeof(kChoiceTargets) / sizeof(kChoiceTargets[0]);
+    return kChoiceTargets;
+}
+
 struct PostBuyJob {
     bool active = false;
     bool sell_after = false;
@@ -1695,10 +1763,17 @@ void dump_choice(const State& state, const char* tag) {
     for (const SlotInfo& slot : state.slots) {
         const bool elite = is_char_elite(slot.id);
         std::string in_priority = "-";
-        for (const ChoiceTarget& target : kChoiceTargets) {
-            const std::string elite_id = elite_of(target.id);
-            if (slot.id == target.id || (!elite_id.empty() && slot.id == elite_id)) {
-                in_priority = std::string(target.id) +
+        size_t target_count = 0;
+        const ChoiceTarget* targets = active_choice_targets(&target_count);
+        for (size_t ti = 0; ti < target_count; ++ti) {
+            const ChoiceTarget& target = targets[ti];
+            const bool is_diy = strcmp(target.id, "diy") == 0;
+            const std::string elite_id = is_diy ? std::string() : elite_of(target.id);
+            const bool hit = is_diy ? is_diy_id(slot.id)
+                                    : (slot.id == target.id ||
+                                       (!elite_id.empty() && slot.id == elite_id));
+            if (hit) {
+                in_priority = (is_diy ? std::string("赤刃明霄陈") : std::string(target.id)) +
                               (target.mode == 2 ? " [拿完就卖]"
                                                 : (target.mode == 1 ? " [有精锐则卖]" : " [留着]"));
             }
@@ -1721,19 +1796,27 @@ bool do_choice(const State& state, bool live, const char* tag, bool* want_sell_o
     std::string reason;
     int mode = -1;
     const bool iso_full = iso_total(state) >= 7;
-    for (const ChoiceTarget& target : kChoiceTargets) {
+    size_t target_count = 0;
+    const ChoiceTarget* targets = active_choice_targets(&target_count);
+    for (size_t ti = 0; ti < target_count; ++ti) {
+        const ChoiceTarget& target = targets[ti];
         if (iso_full && strcmp(target.id, "chess_char_6_19_a") == 0) {
             log("AR: 三选一 同构体已经有 %d 颗（>=7），跳过缪尔赛思", iso_total(state));
             continue;
         }
-        const std::string elite_id = elite_of(target.id);
+        const bool is_diy = strcmp(target.id, "diy") == 0;
+        const std::string elite_id = is_diy ? std::string() : elite_of(target.id);
         for (const SlotInfo& slot : state.slots) {
-            if (slot.id == target.id || (!elite_id.empty() && slot.id == elite_id)) {
-                pick = &slot;
-                mode = target.mode;
-                reason = std::string("命中 ") + display_name(target.id) + " (" + target.id + ")";
-                break;
-            }
+            const bool hit = is_diy ? is_diy_id(slot.id)
+                                    : (slot.id == target.id ||
+                                       (!elite_id.empty() && slot.id == elite_id));
+            if (!hit) continue;
+            pick = &slot;
+            mode = target.mode;
+            reason = std::string("命中 ") +
+                     (is_diy ? std::string("赤刃明霄陈") : display_name(target.id)) + " (" +
+                     target.id + ")";
+            break;
         }
         if (pick) break;
     }
@@ -1753,10 +1836,18 @@ bool do_choice(const State& state, bool live, const char* tag, bool* want_sell_o
         want_sell = true;
         sell_why = "这类干员拿完就卖";
     } else if (mode == 1) {
-        const std::string elite_id = elite_of(pick->id);
-        const int elite_count = elite_id.empty() ? 0 : count_id(state, elite_id);
-        want_sell = elite_count >= 1;
-        sell_why = want_sell ? "已有精锐，卖掉这颗普通" : "还没有精锐，攒着";
+        if (is_diy_id(pick->id)) {
+            const int elite_count = count_diy(state, true);
+            const int cap = g_diy_limit.load();
+            want_sell = elite_count >= cap;
+            sell_why = want_sell ? "赤刃明霄陈精锐到上限，卖掉这颗普通"
+                                 : "赤刃明霄陈精锐没到上限，攒着";
+        } else {
+            const std::string elite_id = elite_of(pick->id);
+            const int elite_count = elite_id.empty() ? 0 : count_id(state, elite_id);
+            want_sell = elite_count >= 1;
+            sell_why = want_sell ? "已有精锐，卖掉这颗普通" : "还没有精锐，攒着";
+        }
     } else {
         sell_why = "要留着";
     }
@@ -3653,30 +3744,46 @@ void exec(Cmd& cmd) {
 
     switch (cmd.op) {
         case Op::Buy: {
-            const int slot = slot_of(state, cmd.arg);
+            // "diy" = 赤刃明霄陈：商店里任何一个 diy 槽位都算
+            std::string buy_id = cmd.arg;
+            if (buy_id == "diy") {
+                for (const SlotInfo& candidate : state.slots) {
+                    if (is_diy_id(candidate.id)) {
+                        buy_id = candidate.id;
+                        break;
+                    }
+                }
+                if (buy_id == "diy") {
+                    log("AR: [%s] 商店里没有赤刃明霄陈（diy 槽位）", mode);
+                    return;
+                }
+            }
+            const int slot = slot_of(state, buy_id);
             if (slot < 0) {
                 log("AR: [%s] 买 %s -> 商店没有这一格 (coin=%d level=%d)", mode,
-                    display_full(cmd.arg).c_str(), state.coin, state.level);
+                    display_full(buy_id).c_str(), state.coin, state.level);
                 return;
             }
-            log("AR: [%s] 买 %s slot=%d price=%d coin=%d", mode, display_full(cmd.arg).c_str(), slot,
+            log("AR: [%s] 买 %s slot=%d price=%d coin=%d", mode, display_full(buy_id).c_str(), slot,
                 slot_price_of(state, slot), state.coin);
             if (const char* reason = buy_gate(state, cmd)) {
                 log("AR: [%s] 拦下：%s", mode, reason);
                 return;
             }
-            if (!is_a_group(cmd.arg) && g_gate_coin.load() && state.coin <= 8) {
+            if (!is_a_group(buy_id) && g_gate_coin.load() && state.coin <= 8) {
                 log("AR: [%s] 拦下：资金 %d 不大于 8（B 组门槛）", mode, state.coin);
                 return;
             }
-            const std::string elite_id = elite_of(cmd.arg);
-            const int elite_count =
-                elite_id.empty() ? 0 : count_id(state, elite_id);
-            const bool sell_this = cmd.sell_after || (cmd.sell_if_elite && elite_count >= 1);
+            const std::string elite_id = elite_of(buy_id);
+            const int elite_count = is_diy_id(buy_id)
+                                        ? count_diy(state, true)
+                                        : (elite_id.empty() ? 0 : count_id(state, elite_id));
+            const int elite_target = is_diy_id(buy_id) ? g_diy_limit.load() : 1;
+            const bool sell_this = cmd.sell_after || (cmd.sell_if_elite && elite_count >= elite_target);
             if (cmd.sell_if_elite) {
-                log("AR: [%s]   已有精锐 %s = %d 个 -> %s", mode,
+                log("AR: [%s]   已有精锐 %s = %d 个（上限 %d）-> %s", mode,
                     elite_id.empty() ? "?" : display_name(elite_id).c_str(), elite_count,
-                    sell_this ? "买完把普通卖掉" : "还差精锐，先攒");
+                    elite_target, sell_this ? "买完把普通卖掉" : "还差精锐，先攒");
             }
             if (sell_this && !g_allow_sell.load()) {
                 log("AR: [%s] 拦下：这颗买完要立刻卖掉，但「允许卖棋」没开", mode);
@@ -3686,14 +3793,14 @@ void exec(Cmd& cmd) {
                 log("AR: [%s] 干跑，不发送。", mode);
                 return;
             }
-            watch_start(state, cmd.arg);
+            watch_start(state, buy_id);
             if (send_buy(slot) && sell_this) {
                 g_post_buy = PostBuyJob{};
                 g_post_buy.active = true;
                 g_post_buy.sell_after = true;
-                g_post_buy.label = "买完就卖 " + display_name(cmd.arg);
+                g_post_buy.label = "买完就卖 " + display_name(buy_id);
                 g_post_buy.deadline = GetTickCount64() + 4000;
-                log("AR: 买完就卖 已挂起，等 %s 落地后立刻出售", display_name(cmd.arg).c_str());
+                log("AR: 买完就卖 已挂起，等 %s 落地后立刻出售", display_name(buy_id).c_str());
             }
             return;
         }
@@ -3995,18 +4102,11 @@ unsigned slots_hash(const State& state) {
     return hash;
 }
 
-enum LoopKind {
-    kLoopNone = 0,
-    kLoopA = 1,       // 逻各斯 / 黍 / 刷新
-    kLoopB = 2,       // 锏..7. / 刷新
-    kLoopAB = 3,      // A 组优先，落空转 B 组，再落空才刷新
-    kLoopABVisi = 4,  // 同 AB，但远见层数 < 150 时跳过 B 组
-};
-
 const char* loop_name(int kind) {
     if (kind == kLoopB) return "B循环";
     if (kind == kLoopAB) return "AB循环";
     if (kind == kLoopABVisi) return "ABV循环";
+    if (kind == kLoopD) return "D循环";
     return "A循环";
 }
 
@@ -4074,6 +4174,7 @@ void loop_finish(const char* reason) {
     }
     g_loop = ShopLoop{};
     g_watch.active = false;
+    g_loop_kind.store(0);
     publish_loop("", reason);
 }
 
@@ -4083,6 +4184,7 @@ void loop_start(int kind, int max_refresh) {
     g_loop = ShopLoop{};
     g_loop.active = true;
     g_loop.kind = kind;
+    g_loop_kind.store(kind);
     g_loop.max_refresh = max_refresh;
     g_loop.last_action = GetTickCount64();
     log("AR: == %s 开始 mode=%s max_refresh=%d ==", loop_name(kind),
@@ -4271,11 +4373,15 @@ int sell_policy_of(const char* base) {
     return card ? card->value->load() : 3;   // 表外的（薇薇安娜 / 艾雅法拉等）按原来的「有精锐才卖普通」
 }
 
-// 逻各斯 / 锏：策略只在切换前生效；切换后固定 3（有精锐就卖买到的普通）
+// 逻各斯 / 锏：策略只在切换点前生效；切换后固定 3（有精锐就卖买到的普通）。
+// 仇白：只在 D 组循环里吃切换点（切换后按 3）—— A / B 组里它不看时间。
 int effective_sell_policy(const State& state, const char* base) {
     const SellPolicyCard* card = sell_policy_card(base);
     if (!card) return 3;
-    if (card->time_gated && !pair_sell_active(state, base)) return 3;
+    const bool time_gated =
+        card->time_gated ||
+        (g_loop.kind == kLoopD && strcmp(base, "chess_char_4_23_a") == 0);
+    if (time_gated && !pair_sell_active(state, base)) return 3;
     return card->value->load();
 }
 
@@ -5224,6 +5330,400 @@ bool b_decide(const State& state) {
     return loop_refresh_step(state);
 }
 
+// ===========================================================================
+// D 组（coin > 8）：赤刃明霄陈（全部 DIY 槽位）/ 锏 / 雪猎 / 角峰 / 仇白 / 魔王
+//   ① 陈：薇薇安娜购入逻辑（g_diy_limit = 想要的精锐个数），精锐陈 装 变形同构体 + 不融冰
+//   ② 锏 / 雪猎 / 角峰：按买卖策略（默认 4 = 三合一卖精锐）
+//   ③ 仇白：默认策略 4，D 循环里吃切换点（切换后按 3），不吃「灵巧 < 490」门槛；
+//           精锐仇白 装 变形同构体 + 不融冰
+//   ④ 不融冰 / 变形同构体：整套走 B 组的路子（先拿冰 → 耶拉 / 缪尔赛思买完卖 →
+//      6b 多余冰挂人 / 销毁 → 11 同构体管理 → 装备栏清理 + 满栏拦截）
+//   ⑤ 魔王：同 B 组 3（已有精锐不买）+ 10（简易通讯机）+ 7（两颗进阶可靠怀表）
+//          + 8（谢拉格 >= 100 放上场）
+// ===========================================================================
+
+bool diy_in_shop(const State& state) {
+    for (const SlotInfo& slot : state.slots) {
+        if (is_diy_id(slot.id)) return true;
+    }
+    return false;
+}
+
+bool d_rules(const State& state) {
+    const char* tag = loop_name(g_loop.kind);
+    // 统一的买入动作：买 -> 挂等回包 -> 可选买完就卖（同 b_rules）
+    auto buy = [&](const char* id, bool sell_after, const char* why) -> bool {
+        if (g_watch.active) return false;
+        if (state.coin <= 8) return false;
+        const int slot = slot_of(state, id);
+        if (slot < 0) return false;
+        if (buy_blocked_by_equip_hand(state, id, tag)) return false;
+        if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
+        log("AR: %s 买 %s slot=%d price=%d coin=%d  (%s)", tag, display_name(id).c_str(), slot,
+            slot_price_of(state, slot), state.coin, why);
+        if (sell_after && !g_allow_sell.load()) {
+            log("AR: %s 拦下：这颗买完要卖掉，但「允许卖棋」没开", tag);
+            loop_finish("允许卖棋没开");
+            return true;
+        }
+        watch_start(state, id);
+        if (!send_buy(slot)) {
+            loop_finish("ReqBuyChess 失败");
+            return true;
+        }
+        ++g_loop.buys;
+        g_loop.pending_base = id;
+        g_loop.pending_sell_newest = sell_after;
+        g_loop.wait_kind = 1;
+        g_loop.deadline = GetTickCount64() + 3000;
+        publish_loop("等买入回包", "");
+        return true;
+    };
+    auto equip_to = [&](int equip_inst, int target_inst, const char* item_name) -> bool {
+        log("AR: %s 装 %s inst=%d -> 棋子 inst=%d", tag, item_name, equip_inst, target_inst);
+        send_equip(equip_inst, target_inst, -1);
+        ++g_loop.equips;
+        publish_loop("装备中", "");
+        return true;
+    };
+    auto unit_has = [&](const ItemInfo& unit, const std::vector<std::string>& ids) {
+        for (int slot : unit.slots) {
+            for (const ItemInfo& item : state.equips) {
+                if (item.inst != slot) continue;
+                for (const std::string& id : ids) {
+                    if (item.id == id) return true;
+                }
+            }
+        }
+        return false;
+    };
+    auto free_instance = [&](const std::vector<std::string>& ids) -> int {
+        for (const ItemInfo& item : state.equips) {
+            bool wanted = false;
+            for (const std::string& id : ids) {
+                if (item.id == id) wanted = true;
+            }
+            if (!wanted) continue;
+            if (is_worn(state, item.inst)) continue;
+            if (!in_equip_hand(state, item.inst)) continue;
+            return item.inst;
+        }
+        return -1;
+    };
+    const std::vector<std::string> kIso = {"chess_item_6_03_e_a", "chess_item_6_09_e_b"};
+    const std::vector<std::string> kIce = {"chess_item_4_10_e_a", "chess_item_4_10_e_b",
+                                           "chess_item_5_02_e_b"};
+
+    // 给一组精锐补齐 变形同构体 + 谢拉格不融冰（先装库存，再买 / 耶拉 / 缪尔赛思）
+    auto fill_iso_ice = [&](const std::vector<const ItemInfo*>& units, const char* who) -> bool {
+        if (units.empty()) return false;
+        bool need_iso = false;
+        bool need_ice = false;
+        for (const ItemInfo* unit : units) {
+            if (!unit_has(*unit, kIso)) need_iso = true;
+            if (!unit_has(*unit, kIce)) need_ice = true;
+        }
+        if (!need_iso && !need_ice) return false;
+        log("AR: %s %s %zu 个：缺变形同构体=%s 缺不融冰=%s", tag, who, units.size(),
+            need_iso ? "yes" : "no", need_ice ? "yes" : "no");
+        if (need_iso) {
+            const int equip = free_instance(kIso);
+            if (equip >= 0) {
+                for (const ItemInfo* unit : units) {
+                    if (unit_has(*unit, kIso)) continue;
+                    if (equip_slot_full(*unit)) continue;
+                    char key[64];
+                    snprintf(key, sizeof(key), "equip %d", equip);
+                    if (equip_repeat_guard(key)) {
+                        return equip_to(equip, unit->inst, "变形同构体");
+                    }
+                }
+            }
+            if (buy("chess_item_6_03_e_a", false, "补变形同构体")) return true;
+            if (buy("chess_char_6_19_a", true, "缪尔赛思产变形同构体")) return true;
+        }
+        if (need_ice) {
+            const int equip = free_instance(kIce);
+            if (equip >= 0) {
+                for (const ItemInfo* unit : units) {
+                    if (unit_has(*unit, kIce)) continue;
+                    if (equip_slot_full(*unit)) continue;
+                    char key[64];
+                    snprintf(key, sizeof(key), "equip %d", equip);
+                    if (equip_repeat_guard(key)) {
+                        return equip_to(equip, unit->inst, "谢拉格不融冰");
+                    }
+                }
+            }
+            if (buy("chess_item_4_10_e_a", false, "补谢拉格不融冰")) return true;
+            if (buy("chess_char_3_08_a", true, "耶拉产谢拉格不融冰")) return true;
+        }
+        return false;
+    };
+
+    // 6b 多余不融冰的挂载优先级：精锐陈 → 精锐仇白 → 普通陈 → 仇白 → 雪猎 → 角峰 → 锏 → 魔王 → 任意
+    auto hosts = [&]() {
+        std::vector<const ItemInfo*> out;
+        auto append = [&](const std::vector<const ItemInfo*>& list) {
+            for (const ItemInfo* unit : list) out.push_back(unit);
+        };
+        append(find_diy(state, true));
+        append(find_id(state, "chess_char_4_23_b"));
+        append(find_diy(state, false));
+        append(find_id(state, "chess_char_4_23_a"));
+        append(find_id(state, "chess_char_2_05_b"));
+        append(find_id(state, "chess_char_2_05_a"));
+        append(find_id(state, "chess_char_1_06_b"));
+        append(find_id(state, "chess_char_1_06_a"));
+        append(find_id(state, "chess_char_6_14_b"));
+        append(find_id(state, "chess_char_6_14_a"));
+        append(find_id(state, "chess_char_6_12_b"));
+        append(find_id(state, "chess_char_6_12_a"));
+        for (const ItemInfo& unit : state.chars) out.push_back(&unit);
+        return out;
+    };
+    // 精锐陈 / 精锐仇白都穿上了冰以后，多出来的冰挂人；全挂不下且装备栏满 → 销毁多余的
+    auto spare_ice_step = [&]() -> bool {
+        for (const ItemInfo* unit : find_diy(state, true)) {
+            if (!unit_has(*unit, kIce)) return false;   // 精锐陈还缺冰，先走 fill_iso_ice
+        }
+        for (const ItemInfo* unit : find_id(state, "chess_char_4_23_b")) {
+            if (!unit_has(*unit, kIce)) return false;
+        }
+        for (const ItemInfo& item : state.equips) {
+            bool wanted = false;
+            for (const std::string& id : kIce) {
+                if (item.id == id) wanted = true;
+            }
+            if (!wanted) continue;
+            if (is_worn(state, item.inst)) continue;
+            if (!in_equip_hand(state, item.inst)) continue;
+            for (const ItemInfo* unit : hosts()) {
+                if (unit->inst == item.inst) continue;
+                if (unit_has(*unit, kIce)) continue;
+                if (equip_slot_full(*unit)) continue;
+                char key[64];
+                snprintf(key, sizeof(key), "stash %d", item.inst);
+                if (!equip_repeat_guard(key)) continue;
+                log("AR: %s 6b 多余不融冰 inst=%d 挂到 %s inst=%d", tag, item.inst,
+                    display_name(unit->id).c_str(), unit->inst);
+                send_equip(item.inst, unit->inst, -1);
+                ++g_loop.equips;
+                publish_loop("暂存不融冰", "");
+                return true;
+            }
+        }
+        if (equip_hand_full(state)) {
+            std::vector<const ItemInfo*> free_ice;
+            for (const ItemInfo& item : state.equips) {
+                bool wanted = false;
+                for (const std::string& id : kIce) {
+                    if (item.id == id) wanted = true;
+                }
+                if (!wanted) continue;
+                if (is_worn(state, item.inst)) continue;
+                if (!in_equip_hand(state, item.inst)) continue;
+                free_ice.push_back(&item);
+            }
+            if (free_ice.size() > 1) {
+                const ItemInfo* victim = free_ice.back();
+                int p0 = 0;
+                int p1 = 0;
+                char key[64];
+                snprintf(key, sizeof(key), "destroy %d", victim->inst);
+                if (pos_of_inst(state, victim->inst, &p0, &p1) && equip_repeat_guard(key)) {
+                    log("AR: %s 6b 装备栏满 %d/%d，销毁多余不融冰 inst=%d at (%d,%d)", tag,
+                        equip_hand_used(state), equip_hand_capacity(state), victim->inst, p0, p1);
+                    send_sell_xy(p0, p1);
+                    ++g_loop.sells;
+                    publish_loop("销毁多余不融冰", "");
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+
+    // ── 不花钱的动作：清理 / 同构体管理 / 策略 2 的成对卖精锐 / 装备（不受 coin>8 拦） ──
+    {
+        if (equip_hand_cleanup_step(state)) return true;
+        if (iso_manage_step(state)) return true;
+
+        if (policy_sells_elite(state, "chess_char_6_14_a") &&
+            sell_elite_when_pair(state, "chess_char_6_14_a", true)) {
+            return true;
+        }
+        if (policy_sells_elite(state, "chess_char_2_05_a") &&
+            sell_elite_when_pair(state, "chess_char_2_05_a", false)) {
+            return true;
+        }
+        if (policy_sells_elite(state, "chess_char_1_06_a") &&
+            sell_elite_when_pair(state, "chess_char_1_06_a", false)) {
+            return true;
+        }
+        if (policy_sells_elite(state, "chess_char_4_23_a") &&
+            sell_elite_when_pair(state, "chess_char_4_23_a", false)) {
+            return true;
+        }
+
+        // 10. 拟态物质 / 简易通讯机（锏 / 魔王）
+        if (mimic_merge_step(state)) return true;
+
+        // ① 精锐陈（任意 diy _b）：补齐 变形同构体 + 谢拉格不融冰
+        if (fill_iso_ice(find_diy(state, true), "精锐陈")) return true;
+        // ③ 精锐仇白：补齐 变形同构体 + 谢拉格不融冰
+        if (fill_iso_ice(find_id(state, "chess_char_4_23_b"), "精锐仇白")) return true;
+        // 6b 多余不融冰
+        if (spare_ice_step()) return true;
+
+        // ⑤ 魔王装备：两颗「进阶的可靠怀表」（chess_item_4_11_e_b），不足就在商店补
+        {
+            static const std::vector<std::string> kWatch = {"chess_item_4_11_e_b"};
+            std::vector<const ItemInfo*> moshas = find_id(state, "chess_char_6_12_b");
+            if (moshas.empty()) moshas = find_id(state, "chess_char_6_12_a");
+            if (!moshas.empty()) {
+                const ItemInfo* mosha = moshas.front();
+                int worn = 0;
+                for (int slot : mosha->slots) {
+                    for (const ItemInfo& item : state.equips) {
+                        if (item.inst == slot && item.id == "chess_item_4_11_e_b") ++worn;
+                    }
+                }
+                if (worn < 2 && !equip_slot_full(*mosha)) {
+                    const int equip = free_instance(kWatch);
+                    if (equip >= 0) {
+                        char key[64];
+                        snprintf(key, sizeof(key), "equip %d", equip);
+                        if (equip_repeat_guard(key)) {
+                            return equip_to(equip, mosha->inst, "可靠怀表（进阶）");
+                        }
+                    }
+                }
+            }
+            int owned_watch = 0;
+            for (const ItemInfo& item : state.equips) {
+                if (item.id == "chess_item_4_11_e_b") ++owned_watch;
+            }
+            if (owned_watch < 2 && buy("chess_item_4_11_e_b", false, "可靠怀表不足 2 个")) {
+                return true;
+            }
+        }
+    }
+
+    // ── 花钱的动作（coin > 8）：按 ① → ⑤ 的优先级，一步一次 ──────────────────
+    {
+        // ① 赤刃明霄陈（任意 diy 槽位）：精锐数 < 上限 且 合计 < 上限 × 3 → 买普通
+        //    购入逻辑完全套用薇薇安娜（g_diy_limit = 想要的精锐个数）
+        if (!g_watch.active) {
+            const int limit = g_diy_limit.load();
+            const int elite = count_diy(state, true);
+            const int total = count_diy(state, false);
+            if (elite < limit && total < limit * 3) {
+                for (const SlotInfo& slot : state.slots) {
+                    if (!is_diy_id(slot.id)) continue;
+                    if (buy(slot.id.c_str(), false, "陈：没到精锐上限，普通攒到 3 份合精锐")) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // ② 锏 / 雪猎 / 角峰：按买卖策略（默认 4 = 三合一卖精锐）
+        if (buy("chess_char_6_14_a", policy_sells_bought(state, "chess_char_6_14_a"),
+                "锏：按买卖策略")) {
+            return true;
+        }
+        if (buy("chess_char_2_05_a", policy_sells_bought(state, "chess_char_2_05_a"),
+                "雪猎：按买卖策略")) {
+            return true;
+        }
+        if (buy("chess_char_1_06_a", policy_sells_bought(state, "chess_char_1_06_a"),
+                "角峰：按买卖策略")) {
+            return true;
+        }
+
+        // ③ 仇白：默认策略 4，D 循环里吃切换点（切换后按 3），不吃「灵巧 < 490」门槛
+        if (g_switch_qiubai.load() &&
+            buy("chess_char_4_23_a", policy_sells_bought(state, "chess_char_4_23_a"),
+                "仇白：按买卖策略 + 切换点")) {
+            return true;
+        }
+
+        // ④ 手里一个不融冰都没有：商店有不融冰或耶拉就先拿（同 B 组 6-pre）
+        if (!owns_item(state, kIce)) {
+            if (buy("chess_item_4_10_e_a", false, "手里没有不融冰，先拿一件")) return true;
+            if (buy("chess_char_3_08_a", true, "耶拉产不融冰，先拿一件")) return true;
+        }
+
+        // ⑤ 魔王：已有精锐就不买（同 B 组 3）
+        if (count_id(state, "chess_char_6_12_b") == 0 &&
+            buy("chess_char_6_12_a", false, "还没有精锐魔王才买")) {
+            return true;
+        }
+    }
+
+    // 8. 谢拉格 >= 100 且未激活：把 锏 / 魔王 / 哈洛德 放上场刷不融冰（同 B 组 8）
+    if (state.kjerag >= 100 && !state.kjerag_active) {
+        if (kjerag_step(state)) return true;
+    }
+    return deploy_elites_step(state);
+}
+
+// D 组干跑体检表
+void d_report(const State& state) {
+    log("AR: [DRY] D循环 coin=%d (>8 %s)  谢拉格=%d 已激活=%s", state.coin,
+        state.coin > 8 ? "yes" : "no", state.kjerag, state.kjerag_active ? "yes" : "no");
+    log("AR: [DRY] ① 赤刃明霄陈(diy) 商店=%s 普通=%d 精锐=%d 精锐上限=%d（合计到 %d 份）",
+        diy_in_shop(state) ? "有" : "无", count_diy(state, false) - count_diy(state, true),
+        count_diy(state, true), g_diy_limit.load(), g_diy_limit.load() * 3);
+    log("AR: [DRY] ② 锏    商店=%s 普通=%d 精锐=%d 策略=%d", slot_of(state, "chess_char_6_14_a") >= 0 ? "有" : "无",
+        count_id(state, "chess_char_6_14_a"), count_id(state, "chess_char_6_14_b"),
+        effective_sell_policy(state, "chess_char_6_14_a"));
+    log("AR: [DRY] ② 雪猎  商店=%s 普通=%d 精锐=%d 策略=%d", slot_of(state, "chess_char_2_05_a") >= 0 ? "有" : "无",
+        count_id(state, "chess_char_2_05_a"), count_id(state, "chess_char_2_05_b"),
+        effective_sell_policy(state, "chess_char_2_05_a"));
+    log("AR: [DRY] ② 角峰  商店=%s 普通=%d 精锐=%d 策略=%d", slot_of(state, "chess_char_1_06_a") >= 0 ? "有" : "无",
+        count_id(state, "chess_char_1_06_a"), count_id(state, "chess_char_1_06_b"),
+        effective_sell_policy(state, "chess_char_1_06_a"));
+    log("AR: [DRY] ③ 仇白  商店=%s 普通=%d 精锐=%d 策略=%d 开关=%s", slot_of(state, "chess_char_4_23_a") >= 0 ? "有" : "无",
+        count_id(state, "chess_char_4_23_a"), count_id(state, "chess_char_4_23_b"),
+        effective_sell_policy(state, "chess_char_4_23_a"),
+        g_switch_qiubai.load() ? "ON" : "OFF");
+    log("AR: [DRY] ④ 不融冰在手=%s 同构体总数=%d", owns_item(state, {"chess_item_4_10_e_a", "chess_item_4_10_e_b", "chess_item_5_02_e_b"}) ? "yes" : "no",
+        iso_total(state));
+    log("AR: [DRY] ⑤ 魔王  商店=%s 普通=%d 精锐=%d（有精锐就不买）",
+        slot_of(state, "chess_char_6_12_a") >= 0 ? "有" : "无",
+        count_id(state, "chess_char_6_12_a"), count_id(state, "chess_char_6_12_b"));
+}
+
+// D 组循环入口 = 三选一 -> D 规则 -> 刷新
+bool d_decide(const State& state) {
+    const char* tag = loop_name(g_loop.kind);
+    if (!g_live.load()) {
+        if (state.choice) {
+            dump_choice(state, "DRY");
+            loop_finish("干跑：三选一就是这样选");
+            return true;
+        }
+        d_report(state);
+        loop_finish("干跑演完一遍");
+        return true;
+    }
+    if (state.choice) {
+        log("AR: %s 检测到三选一（goodsType=%d，%zu 格），先处理", tag, state.goods_type,
+            state.slots.size());
+        dump_choice(state, tag);
+        if (!do_choice(state, true, tag, nullptr)) {
+            loop_finish("三选一发送失败");
+            return true;
+        }
+        publish_loop("等三选一回包", "");
+        return true;
+    }
+    if (d_rules(state)) return true;
+    return loop_refresh_step(state);
+}
+
 // 每 tick 调一次。节流 200 ms，一次只做一个动作。
 void loop_tick(const State& state) {
     const int request = g_loop_request.exchange(0);
@@ -5235,6 +5735,7 @@ void loop_tick(const State& state) {
     if (request == 3) loop_start(kLoopB, g_loop_max_refresh.load());
     if (request == 4) loop_start(kLoopAB, g_loop_max_refresh.load());
     if (request == 5) loop_start(kLoopABVisi, g_loop_max_refresh.load());
+    if (request == 8) loop_start(kLoopD, g_loop_max_refresh.load());
 
     if (!g_loop.active) return;
     if (g_post_buy.active) return;   // 三选一还没结束，循环暂停
@@ -5297,8 +5798,11 @@ void loop_tick(const State& state) {
 
     const bool acted = (g_loop.kind == kLoopB)
                            ? b_decide(state)
-                           : a_decide(state, g_loop.kind == kLoopAB ||
-                                                 (g_loop.kind == kLoopABVisi && state.visi >= 150));
+                           : (g_loop.kind == kLoopD)
+                                 ? d_decide(state)
+                                 : a_decide(state, g_loop.kind == kLoopAB ||
+                                                       (g_loop.kind == kLoopABVisi &&
+                                                        state.visi >= 150));
     if (acted) g_loop.last_action = now;
 }
 
@@ -5796,6 +6300,12 @@ void draw(void*, const ArkFrameV1* frame) {
         }
         ImGui::SameLine();
         ImGui::TextUnformatted("AB+远见 — 同 AB，但远见<150 跳过 B 组");
+        if (ImGui::Button(loop.running && loop.kind == kLoopD ? "D 运行中" : "一键 D组循环",
+                          ImVec2(140, 0))) {
+            g_loop_request.store(8);
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted("D 组循环 — ①陈 ②锏/雪猎/角峰 ③仇白 ④冰/同构体 ⑤魔王 / 刷新");
         if (ImGui::Button("停止循环", ImVec2(90, 0))) g_loop_request.store(2);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(110);
@@ -5883,6 +6393,24 @@ void draw(void*, const ArkFrameV1* frame) {
                 g_eyja_limit.store(eyja_limit + 1);
                 log("AR: 艾雅法拉精锐上限 -> %d 个（普通合计最多 %d 份）", eyja_limit + 1,
                     (eyja_limit + 1) * 3);
+            }
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted("陈精锐上限");
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("D 组：想要几个精锐赤刃明霄陈（1~3，全部 diy 槽位算同一只）；普通版自动攒到 上限×3 份");
+        }
+        ImGui::SameLine();
+        {
+            static const char* kDiyLimits[] = {"1 个", "2 个", "3 个"};
+            int diy_limit = g_diy_limit.load() - 1;
+            if (diy_limit < 0) diy_limit = 0;
+            if (diy_limit > 2) diy_limit = 2;
+            ImGui::SetNextItemWidth(110);
+            if (ImGui::Combo("##diylimit", &diy_limit, kDiyLimits, 3)) {
+                g_diy_limit.store(diy_limit + 1);
+                log("AR: 陈精锐上限 -> %d 个（普通合计最多 %d 份）", diy_limit + 1,
+                    (diy_limit + 1) * 3);
             }
         }
         ImGui::TextColored(loop.running ? ImVec4(0.4f, 1, 0.5f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
