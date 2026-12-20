@@ -50,7 +50,7 @@
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.0.5";
+constexpr const char* kVersion = "1.0.6";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -1244,7 +1244,7 @@ std::atomic<bool> g_switch_rendong{true};   // 4. 忍冬
 std::atomic<bool> g_switch_qiubai{true};    // 5. 仇白
 std::atomic<bool> g_switch_swire{true};     // A 组 诗怀雅（买完就卖，拿盟约之币）
 std::atomic<bool> g_switch_viv{true};       // B 组 2. 薇薇安娜（不勾选就永远不买）
-std::atomic<bool> g_switch_eyja{true};      // A 组 艾雅法拉（不勾选就永远不买）
+std::atomic<bool> g_switch_eyja{true};      // B 组 2b. 艾雅法拉（不勾选就永远不买）
 // 买卖策略（每张卡独立，界面「买卖策略」栏调）：
 //   1 = 买入后立即出售（买到的普通立刻卖）
 //   2 = 买入后若有精锐形态则出售精锐形态（普通留着，凑成对后卖精锐）
@@ -1667,6 +1667,7 @@ const ChoiceTarget kChoiceTargets[] = {
     {"chess_char_3_27_a", 2},    // A 诗怀雅：拿完就卖（顺手拿盟约之币）
     {"chess_char_6_14_a", 1},    // B1. 锏
     {"chess_char_5_11_a", 1},    // B2. 薇薇安娜：已有精锐就把多余的卖掉
+    {"chess_char_4_02_a", 1},    // B2b. 艾雅法拉：同上
     {"chess_char_6_12_a", 1},    // B3. 魔王：已有精锐就把多余的卖掉
     {"chess_char_3_13_a", 2},    // B4. 忍冬：拿完就卖
     {"chess_char_4_23_a", 2},    // B5. 仇白：拿完就卖
@@ -4414,22 +4415,6 @@ bool swire_coin_step(const State& state) {
 }
 
 // ---------------------------------------------------------------------------
-// A 组：艾雅法拉 —— 购入逻辑完全套用薇薇安娜（B 组 2.）。
-// 界面上限 = 想要的「精锐」个数（1~3）：精锐数 < 上限 且 普通+精锐 < 上限 × 3
-// 就买普通版（3 份同名三合一出精锐）；coin > 8 那道门槛也照抄薇薇安娜。
-// 开关 g_switch_eyja 不勾选 -> 永远不买。
-bool eyja_step(const State& state) {
-    if (!g_switch_eyja.load()) return false;
-    if (g_watch.active) return false;
-    const int limit = g_eyja_limit.load();
-    const int elite = count_id(state, "chess_char_4_02_b");
-    const int total = count_id(state, "chess_char_4_02_a") + elite;
-    if (elite >= limit || total >= limit * 3) return false;
-    if (state.coin <= 8) return false;
-    return perform_buy(state, "chess_char_4_02_a", false, "没到精锐上限，普通攒到 3 份合精锐");
-}
-
-// ---------------------------------------------------------------------------
 // A 组要买的两张牌。命中一张就买，返回 true。
 bool a_try_targets(const State& state) {
     struct Candidate {
@@ -4588,7 +4573,6 @@ bool a_decide(const State& state, bool with_b) {
     }
     if (!visi_capped && a_try_targets(state)) return true;
     if (swire_coin_step(state)) return true;
-    if (eyja_step(state)) return true;
     if (mira_idol_step(state)) return true;
     if (deploy_elites_step(state)) return true;
     if (with_b && b_rules(state)) return true;
@@ -4608,7 +4592,7 @@ void b_report(const State& state) {
         count_id(state, "chess_char_5_11_a"), count_id(state, "chess_char_5_11_b"),
         g_viv_limit.load(), g_viv_limit.load() * 3, g_switch_viv.load() ? "ON" : "OFF");
     (void)viv_total;
-    log("AR: [DRY] A 艾雅法拉  商店=%s 普通=%d 精锐=%d  精锐上限=%d（合计到 %d 份为止）开关=%s",
+    log("AR: [DRY] 2b. 艾雅法拉  商店=%s 普通=%d 精锐=%d  精锐上限=%d（合计到 %d 份为止）开关=%s",
         slot_of(state, "chess_char_4_02_a") >= 0 ? "有" : "无",
         count_id(state, "chess_char_4_02_a"), count_id(state, "chess_char_4_02_b"),
         g_eyja_limit.load(), g_eyja_limit.load() * 3, g_switch_eyja.load() ? "ON" : "OFF");
@@ -4996,6 +4980,16 @@ bool b_rules(const State& state) {
         const int viv_total = count_id(state, "chess_char_5_11_a") + viv_elite;
         if (g_switch_viv.load() && viv_elite < viv_limit && viv_total < viv_limit * 3 &&
             buy("chess_char_5_11_a", false, "没到精锐上限，普通攒到 3 份合精锐")) {
+            return true;
+        }
+
+        // 2b. 艾雅法拉：购入逻辑完全套用薇薇安娜（界面上限 = 想要的精锐个数 1~3）。
+        //     开关 g_switch_eyja 不勾选 -> 永远不买。
+        const int eyja_limit = g_eyja_limit.load();
+        const int eyja_elite = count_id(state, "chess_char_4_02_b");
+        const int eyja_total = count_id(state, "chess_char_4_02_a") + eyja_elite;
+        if (g_switch_eyja.load() && eyja_elite < eyja_limit && eyja_total < eyja_limit * 3 &&
+            buy("chess_char_4_02_a", false, "没到精锐上限，普通攒到 3 份合精锐")) {
             return true;
         }
 
@@ -5841,7 +5835,7 @@ void draw(void*, const ArkFrameV1* frame) {
         }
         ImGui::SameLine();
         bool sw_eyja = g_switch_eyja.load();
-        if (ImGui::Checkbox("A 艾雅法拉", &sw_eyja)) {
+        if (ImGui::Checkbox("艾雅法拉", &sw_eyja)) {
             g_switch_eyja.store(sw_eyja);
             log("AR: 开关 艾雅法拉 -> %s", sw_eyja ? "ON" : "OFF");
         }
@@ -5876,7 +5870,7 @@ void draw(void*, const ArkFrameV1* frame) {
         ImGui::SameLine();
         ImGui::TextUnformatted("艾雅法拉精锐上限");
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("A 组：想要几个精锐艾雅法拉（1~3）；普通版会按合成需要自动攒够 3 份");
+            ImGui::SetTooltip("B 组 2b.：想要几个精锐艾雅法拉（1~3）；普通版会按合成需要自动攒够 3 份");
         }
         ImGui::SameLine();
         {
@@ -5942,7 +5936,7 @@ void draw(void*, const ArkFrameV1* frame) {
 
     // ---- A 组 ----
     ImGui::Separator();
-    if (ImGui::CollapsingHeader("A 组 — 单步（逻各斯 / 黍 / 诗怀雅 / 艾雅法拉）")) {
+    if (ImGui::CollapsingHeader("A 组 — 单步（逻各斯 / 黍 / 诗怀雅）")) {
         ImGui::TextUnformatted("A 组 — 每面商店，最高优先，无金币门槛");
         button("买 逻各斯", buy_sell_if_elite("chess_char_6_08_a"), "已有精锐就把买到的普通立刻卖掉");
         ImGui::SameLine();
@@ -5972,14 +5966,6 @@ void draw(void*, const ArkFrameV1* frame) {
             if (!is_worn(state, item.inst)) ++coins_free;
         }
         ImGui::Text("盟约之币 共=%d 空闲=%d", coins, coins_free);
-
-        Cmd eyja = make(Op::Buy, "chess_char_4_02_a");
-        eyja.limit = g_eyja_limit.load() * 3;   // 上限是精锐个数 → 普通可以攒到 3 份
-        button("买 艾雅法拉", eyja, "A 组；逻辑套用薇薇安娜，持有合计按「精锐上限 × 3」拦");
-        ImGui::SameLine();
-        ImGui::Text("普通=%d 精锐=%d  精锐上限=%d（合计到 %d）", count_id(state, "chess_char_4_02_a"),
-                    count_id(state, "chess_char_4_02_b"), g_eyja_limit.load(),
-                    g_eyja_limit.load() * 3);
     }
 
     // ---- B 组 ----
@@ -6000,6 +5986,14 @@ void draw(void*, const ArkFrameV1* frame) {
         ImGui::Text("普通=%d 精英=%d  精锐上限=%d（合计到 %d）", count_id(state, "chess_char_5_11_a"),
                     count_id(state, "chess_char_5_11_b"), g_viv_limit.load(),
                     g_viv_limit.load() * 3);
+
+        Cmd eyja = make(Op::Buy, "chess_char_4_02_a");
+        eyja.limit = g_eyja_limit.load() * 3;   // 上限是精锐个数 → 普通可以攒到 3 份
+        button("2b. 买 艾雅法拉", eyja, "逻辑套用薇薇安娜，持有合计按「精锐上限 × 3」拦");
+        ImGui::SameLine();
+        ImGui::Text("普通=%d 精锐=%d  精锐上限=%d（合计到 %d）", count_id(state, "chess_char_4_02_a"),
+                    count_id(state, "chess_char_4_02_b"), g_eyja_limit.load(),
+                    g_eyja_limit.load() * 3);
 
         Cmd mo = make(Op::Buy, "chess_char_6_12_a");
         mo.skip_if_elite = true;
