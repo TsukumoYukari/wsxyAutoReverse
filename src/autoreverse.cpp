@@ -50,7 +50,7 @@
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.0.6";
+constexpr const char* kVersion = "1.0.7";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -287,6 +287,7 @@ constexpr BuiltinName kBuiltinNames[] = {
     {"chess_char_2_14_a", "承曦格雷伊"},
     {"chess_char_3_27_a", "诗怀雅"},         // 1202 更新后加入（3_27 从青枳换成她）
     {"chess_char_4_02_a", "艾雅法拉"},
+    {"chess_char_6_06_a", "荒芜拉普兰德"},
     {"chess_item_6_03_e_a", "变形同构体"},    {"chess_item_6_09_e_b", "变形同构体·精锐"},
     {"chess_item_4_10_e_a", "谢拉格不融冰"},   {"chess_item_4_10_e_b", "谢拉格不融冰·精锐"},
     {"chess_item_5_02_e_b", "谢拉格不融冰·精锐"},
@@ -1245,6 +1246,7 @@ std::atomic<bool> g_switch_qiubai{true};    // 5. 仇白
 std::atomic<bool> g_switch_swire{true};     // A 组 诗怀雅（买完就卖，拿盟约之币）
 std::atomic<bool> g_switch_viv{true};       // B 组 2. 薇薇安娜（不勾选就永远不买）
 std::atomic<bool> g_switch_eyja{true};      // B 组 2b. 艾雅法拉（不勾选就永远不买）
+std::atomic<bool> g_switch_lapp{true};      // B 组 2c. 荒芜拉普兰德（不勾选就永远不买）
 // 买卖策略（每张卡独立，界面「买卖策略」栏调）：
 //   1 = 买入后立即出售（买到的普通立刻卖）
 //   2 = 买入后若有精锐形态则出售精锐形态（普通留着，凑成对后卖精锐）
@@ -1278,10 +1280,31 @@ const SellPolicyCard kSellPolicies[] = {
 //   剩余 > 这个值  -> 凑「精锐+普通」对，然后卖精锐
 //   剩余 <= 这个值 -> 维持「买完就卖普通」
 std::atomic<int> g_pair_switch_sec{60};
-// 薇薇安娜 / 艾雅法拉 想要的「精锐」个数（1~3 下拉可选）；
-// 普通版按三合一自动攒，普通+精锐合计上限 = 上限 × 3
+// 薇薇安娜 / 艾雅法拉 / 荒芜拉普兰德 想要的「精锐」个数（0~3 下拉可选）；
+// 0 = 跳过这个干员，永远不买；普通版按三合一自动攒，普通+精锐合计上限 = 上限 × 3
 std::atomic<int> g_viv_limit{1};
 std::atomic<int> g_eyja_limit{1};
+std::atomic<int> g_lapp_limit{1};
+
+// 「精锐上限 + 开关」三张卡共用一张表：b_rules 的 2 / 2b / 2c、拟态物质、三选一都查它
+struct EliteLimitCard {
+    const char* base;
+    const char* label;
+    std::atomic<bool>* sw;
+    std::atomic<int>* limit;
+};
+const EliteLimitCard kEliteLimitCards[] = {
+    {"chess_char_5_11_a", "薇薇安娜", &g_switch_viv, &g_viv_limit},
+    {"chess_char_4_02_a", "艾雅法拉", &g_switch_eyja, &g_eyja_limit},
+    {"chess_char_6_06_a", "荒芜拉普兰德", &g_switch_lapp, &g_lapp_limit},
+};
+
+const EliteLimitCard* elite_limit_card(const char* base) {
+    for (const EliteLimitCard& card : kEliteLimitCards) {
+        if (strcmp(card.base, base) == 0) return &card;
+    }
+    return nullptr;
+}
 
 void push(Cmd cmd) {
     std::lock_guard lock(g_cmd_mutex);
@@ -1668,6 +1691,7 @@ const ChoiceTarget kChoiceTargets[] = {
     {"chess_char_6_14_a", 1},    // B1. 锏
     {"chess_char_5_11_a", 1},    // B2. 薇薇安娜：已有精锐就把多余的卖掉
     {"chess_char_4_02_a", 1},    // B2b. 艾雅法拉：同上
+    {"chess_char_6_06_a", 1},    // B2c. 荒芜拉普兰德：同上
     {"chess_char_6_12_a", 1},    // B3. 魔王：已有精锐就把多余的卖掉
     {"chess_char_3_13_a", 2},    // B4. 忍冬：拿完就卖
     {"chess_char_4_23_a", 2},    // B5. 仇白：拿完就卖
@@ -1725,6 +1749,10 @@ bool do_choice(const State& state, bool live, const char* tag, bool* want_sell_o
         if (iso_full && strcmp(target.id, "chess_char_6_19_a") == 0) {
             log("AR: 三选一 同构体已经有 %d 颗（>=7），跳过缪尔赛思", iso_total(state));
             continue;
+        }
+        // 上限卡（薇薇安娜 / 艾雅法拉 / 荒芜拉普兰德）：开关 OFF 或 上限 0 -> 三选一也不拿
+        if (const EliteLimitCard* limit_card = elite_limit_card(target.id)) {
+            if (!limit_card->sw->load() || limit_card->limit->load() <= 0) continue;
         }
         const std::string elite_id = elite_of(target.id);
         for (const SlotInfo& slot : state.slots) {
@@ -4596,6 +4624,10 @@ void b_report(const State& state) {
         slot_of(state, "chess_char_4_02_a") >= 0 ? "有" : "无",
         count_id(state, "chess_char_4_02_a"), count_id(state, "chess_char_4_02_b"),
         g_eyja_limit.load(), g_eyja_limit.load() * 3, g_switch_eyja.load() ? "ON" : "OFF");
+    log("AR: [DRY] 2c. 荒芜拉普兰德  商店=%s 普通=%d 精锐=%d  精锐上限=%d（合计到 %d 份为止）开关=%s",
+        slot_of(state, "chess_char_6_06_a") >= 0 ? "有" : "无",
+        count_id(state, "chess_char_6_06_a"), count_id(state, "chess_char_6_06_b"),
+        g_lapp_limit.load(), g_lapp_limit.load() * 3, g_switch_lapp.load() ? "ON" : "OFF");
     log("AR: [DRY] 3. 魔王      商店=%s 已有精锐=%d（有精锐就不买）",
         slot_of(state, "chess_char_6_12_a") >= 0 ? "有" : "无", count_id(state, "chess_char_6_12_b"));
     log("AR: [DRY] 4. 忍冬      迅捷 %d < 230 = %s  商店=%s  开关=%s", state.swift,
@@ -4827,15 +4859,17 @@ bool mimic_merge_step(const State& state) {
     static const Plan kPlans[] = {
         {"chess_char_6_14_a", "chess_char_6_14_b", &kMimic, 2, "锏"},
         {"chess_char_5_11_a", "chess_char_5_11_b", &kMimic, 2, "薇薇安娜"},
+        {"chess_char_4_02_a", "chess_char_4_02_b", &kMimic, 2, "艾雅法拉"},
+        {"chess_char_6_06_a", "chess_char_6_06_b", &kMimic, 2, "荒芜拉普兰德"},
         {"chess_char_6_12_a", "chess_char_6_12_b", &kPhone, 1, "魔王"},
     };
 
     for (const Plan& plan : kPlans) {
-        // 薇薇安娜的「上限」是精锐个数，其余牌 1 个精锐就够
-        const int elite_goal =
-            strcmp(plan.base, "chess_char_5_11_a") == 0 ? g_viv_limit.load() : 1;
-        // 薇薇安娜没勾选 -> 这条也不喂（拟态物质就是喂给她的）
-        if (strcmp(plan.base, "chess_char_5_11_a") == 0 && !g_switch_viv.load()) continue;
+        // 上限卡（薇薇安娜 / 艾雅法拉 / 荒芜拉普兰德）的「上限」是精锐个数，其余牌 1 个精锐就够；
+        // 开关 OFF 或上限 0 -> 这条也不喂（拟态物质就是喂给它的）
+        const EliteLimitCard* limit_card = elite_limit_card(plan.base);
+        if (limit_card && !limit_card->sw->load()) continue;
+        const int elite_goal = limit_card ? limit_card->limit->load() : 1;
         if (count_id(state, plan.elite) >= elite_goal) continue;
         if (count_id(state, plan.base) < plan.need_normal) continue;
         std::vector<const ItemInfo*> units = find_id(state, plan.base);
@@ -4970,27 +5004,21 @@ bool b_rules(const State& state) {
             return true;
         }
 
-        // 2. 薇薇安娜：界面上限 = 想要的「精锐」个数（1~3）。
+        // 2 / 2b / 2c. 薇薇安娜 / 艾雅法拉 / 荒芜拉普兰德：
+        //    界面上限 = 想要的「精锐」个数（0~3），0 = 跳过这个干员（永远不买）。
         //    普通版按合成需要自动攒：3 份同名三合一才出精锐，
         //    所以普通+精锐合计的上限是 上限 × 3。
         //    （以前把上限直接当持有总数：设 1 时只买 1 个普通，三合一和拟态物质两条路都够不着，
         //      精锐永远出不来）
-        const int viv_limit = g_viv_limit.load();
-        const int viv_elite = count_id(state, "chess_char_5_11_b");
-        const int viv_total = count_id(state, "chess_char_5_11_a") + viv_elite;
-        if (g_switch_viv.load() && viv_elite < viv_limit && viv_total < viv_limit * 3 &&
-            buy("chess_char_5_11_a", false, "没到精锐上限，普通攒到 3 份合精锐")) {
-            return true;
-        }
-
-        // 2b. 艾雅法拉：购入逻辑完全套用薇薇安娜（界面上限 = 想要的精锐个数 1~3）。
-        //     开关 g_switch_eyja 不勾选 -> 永远不买。
-        const int eyja_limit = g_eyja_limit.load();
-        const int eyja_elite = count_id(state, "chess_char_4_02_b");
-        const int eyja_total = count_id(state, "chess_char_4_02_a") + eyja_elite;
-        if (g_switch_eyja.load() && eyja_elite < eyja_limit && eyja_total < eyja_limit * 3 &&
-            buy("chess_char_4_02_a", false, "没到精锐上限，普通攒到 3 份合精锐")) {
-            return true;
+        for (const EliteLimitCard& card : kEliteLimitCards) {
+            if (!card.sw->load()) continue;
+            const int limit = card.limit->load();
+            const int elite = count_id(state, elite_of(card.base));
+            const int total = count_id(state, card.base) + elite;
+            if (elite < limit && total < limit * 3 &&
+                buy(card.base, false, "没到精锐上限，普通攒到 3 份合精锐")) {
+                return true;
+            }
         }
 
         // 3. 魔王：已有精锐魔王就**不买**多余的（不是买完再卖）
@@ -5839,6 +5867,12 @@ void draw(void*, const ArkFrameV1* frame) {
             g_switch_eyja.store(sw_eyja);
             log("AR: 开关 艾雅法拉 -> %s", sw_eyja ? "ON" : "OFF");
         }
+        ImGui::SameLine();
+        bool sw_lapp = g_switch_lapp.load();
+        if (ImGui::Checkbox("荒芜拉普兰德", &sw_lapp)) {
+            g_switch_lapp.store(sw_lapp);
+            log("AR: 开关 荒芜拉普兰德 -> %s", sw_lapp ? "ON" : "OFF");
+        }
         ImGui::TextUnformatted("切换点");
         ImGui::SameLine();
         int switch_sec = g_pair_switch_sec.load();
@@ -5849,40 +5883,25 @@ void draw(void*, const ArkFrameV1* frame) {
             g_pair_switch_sec.store(switch_sec);
             log("AR: 锏/逻各斯 切换点 -> %d 秒", switch_sec);
         }
-        ImGui::SameLine();
-        ImGui::TextUnformatted("薇薇安娜精锐上限");
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("想要几个精锐薇薇安娜（1~3）；普通版会按合成需要自动攒够 3 份");
-        }
-        ImGui::SameLine();
-        {
-            static const char* kVivLimits[] = {"1 个", "2 个", "3 个"};
-            int viv_limit = g_viv_limit.load() - 1;
-            if (viv_limit < 0) viv_limit = 0;
-            if (viv_limit > 2) viv_limit = 2;
-            ImGui::SetNextItemWidth(110);
-            if (ImGui::Combo("##vivlimit", &viv_limit, kVivLimits, 3)) {
-                g_viv_limit.store(viv_limit + 1);
-                log("AR: 薇薇安娜精锐上限 -> %d 个（普通合计最多 %d 份）", viv_limit + 1,
-                    (viv_limit + 1) * 3);
+        // 薇薇安娜 / 艾雅法拉 / 荒芜拉普兰德：精锐上限（0~3，0 = 跳过不买）
+        static const char* kLimitNames[] = {"0 个", "1 个", "2 个", "3 个"};
+        for (const EliteLimitCard& card : kEliteLimitCards) {
+            ImGui::SameLine();
+            ImGui::Text("%s精锐上限", card.label);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("想要几个精锐%s（0~3）；0 = 跳过，这个干员永远不买；普通版自动攒够 3 份", card.label);
             }
-        }
-        ImGui::SameLine();
-        ImGui::TextUnformatted("艾雅法拉精锐上限");
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("B 组 2b.：想要几个精锐艾雅法拉（1~3）；普通版会按合成需要自动攒够 3 份");
-        }
-        ImGui::SameLine();
-        {
-            static const char* kEyjaLimits[] = {"1 个", "2 个", "3 个"};
-            int eyja_limit = g_eyja_limit.load() - 1;
-            if (eyja_limit < 0) eyja_limit = 0;
-            if (eyja_limit > 2) eyja_limit = 2;
+            ImGui::SameLine();
+            int limit = card.limit->load();
+            if (limit < 0) limit = 0;
+            if (limit > 3) limit = 3;
+            char id[64];
+            snprintf(id, sizeof(id), "##limit_%s", card.base);
             ImGui::SetNextItemWidth(110);
-            if (ImGui::Combo("##eyjalimit", &eyja_limit, kEyjaLimits, 3)) {
-                g_eyja_limit.store(eyja_limit + 1);
-                log("AR: 艾雅法拉精锐上限 -> %d 个（普通合计最多 %d 份）", eyja_limit + 1,
-                    (eyja_limit + 1) * 3);
+            if (ImGui::Combo(id, &limit, kLimitNames, 4)) {
+                card.limit->store(limit);
+                log("AR: %s精锐上限 -> %d 个（普通合计最多 %d 份）%s", card.label, limit, limit * 3,
+                    limit == 0 ? "，跳过买入" : "");
             }
         }
         ImGui::TextColored(loop.running ? ImVec4(0.4f, 1, 0.5f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
@@ -5979,21 +5998,23 @@ void draw(void*, const ArkFrameV1* frame) {
         ImGui::Text("普通=%d 精锐=%d", count_id(state, "chess_char_6_14_a"),
                     count_id(state, "chess_char_6_14_b"));
 
-        Cmd viv = make(Op::Buy, "chess_char_5_11_a");
-        viv.limit = g_viv_limit.load() * 3;   // 上限是精锐个数 → 普通可以攒到 3 份
-        button("2. 买 薇薇安娜", viv, "持有合计按「精锐上限 × 3」拦（3 份同名合一个精锐）");
-        ImGui::SameLine();
-        ImGui::Text("普通=%d 精英=%d  精锐上限=%d（合计到 %d）", count_id(state, "chess_char_5_11_a"),
-                    count_id(state, "chess_char_5_11_b"), g_viv_limit.load(),
-                    g_viv_limit.load() * 3);
-
-        Cmd eyja = make(Op::Buy, "chess_char_4_02_a");
-        eyja.limit = g_eyja_limit.load() * 3;   // 上限是精锐个数 → 普通可以攒到 3 份
-        button("2b. 买 艾雅法拉", eyja, "逻辑套用薇薇安娜，持有合计按「精锐上限 × 3」拦");
-        ImGui::SameLine();
-        ImGui::Text("普通=%d 精锐=%d  精锐上限=%d（合计到 %d）", count_id(state, "chess_char_4_02_a"),
-                    count_id(state, "chess_char_4_02_b"), g_eyja_limit.load(),
-                    g_eyja_limit.load() * 3);
+        // 2 / 2b / 2c：上限 0 个时按钮置灰（0 = 跳过这个干员）
+        static const char* kStepLabels[] = {"2. 买 薇薇安娜", "2b. 买 艾雅法拉",
+                                            "2c. 买 荒芜拉普兰德"};
+        for (size_t ci = 0; ci < sizeof(kEliteLimitCards) / sizeof(kEliteLimitCards[0]); ++ci) {
+            const EliteLimitCard& card = kEliteLimitCards[ci];
+            const int limit = card.limit->load();
+            const std::string elite_id = elite_of(card.base);
+            if (limit <= 0 || !card.sw->load()) ImGui::BeginDisabled();
+            Cmd cmd = make(Op::Buy, card.base);
+            cmd.limit = limit * 3;   // 上限是精锐个数 → 普通可以攒到 3 份
+            button(kStepLabels[ci], cmd, limit <= 0 ? "精锐上限 = 0 个：跳过，不买"
+                                                   : "持有合计按「精锐上限 × 3」拦（3 份同名合一个精锐）");
+            if (limit <= 0 || !card.sw->load()) ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::Text("普通=%d 精英=%d  精锐上限=%d（合计到 %d）", count_id(state, card.base),
+                        elite_id.empty() ? 0 : count_id(state, elite_id), limit, limit * 3);
+        }
 
         Cmd mo = make(Op::Buy, "chess_char_6_12_a");
         mo.skip_if_elite = true;
