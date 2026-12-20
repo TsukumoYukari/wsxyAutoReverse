@@ -50,7 +50,7 @@
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.0.4";
+constexpr const char* kVersion = "1.0.5";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -1245,6 +1245,35 @@ std::atomic<bool> g_switch_qiubai{true};    // 5. 仇白
 std::atomic<bool> g_switch_swire{true};     // A 组 诗怀雅（买完就卖，拿盟约之币）
 std::atomic<bool> g_switch_viv{true};       // B 组 2. 薇薇安娜（不勾选就永远不买）
 std::atomic<bool> g_switch_eyja{true};      // A 组 艾雅法拉（不勾选就永远不买）
+// 买卖策略（每张卡独立，界面「买卖策略」栏调）：
+//   1 = 买入后立即出售（买到的普通立刻卖）
+//   2 = 买入后若有精锐形态则出售精锐形态（普通留着，凑成对后卖精锐）
+//   3 = 买入后若有精锐形态则出售普通形态（买到的普通，有精锐才卖，没有就攒着）
+//   4 = 三合一后立即出售那张精锐（普通一直攒着，三合一成了精锐就卖掉它）
+// 逻各斯 / 锏 只在「切换前」（剩余 > 切换点）吃这里的设置；切换后一律按 3 的老规矩。
+std::atomic<int> g_policy_logos{2};    // 逻各斯
+std::atomic<int> g_policy_jian{2};     // 锏
+std::atomic<int> g_policy_shu{2};      // 黍
+std::atomic<int> g_policy_swire{1};    // 诗怀雅（默认 1 = 买完就卖，换盟约之币）
+std::atomic<int> g_policy_rendong{1};  // 忍冬
+std::atomic<int> g_policy_qiubai{1};   // 仇白
+
+// 策略卡表：base 是 _a 基础 id；sw 非空表示这张卡受某个开关控制（关掉就永远不买）
+struct SellPolicyCard {
+    const char* base;
+    const char* label;
+    std::atomic<int>* value;
+    std::atomic<bool>* sw;
+    bool time_gated;
+};
+const SellPolicyCard kSellPolicies[] = {
+    {"chess_char_6_08_a", "逻各斯", &g_policy_logos, nullptr, true},
+    {"chess_char_6_14_a", "锏", &g_policy_jian, nullptr, true},
+    {"chess_char_5_05_a", "黍", &g_policy_shu, nullptr, false},
+    {"chess_char_3_27_a", "诗怀雅", &g_policy_swire, nullptr, false},
+    {"chess_char_3_13_a", "忍冬", &g_policy_rendong, &g_switch_rendong, false},
+    {"chess_char_4_23_a", "仇白", &g_policy_qiubai, &g_switch_qiubai, false},
+};
 // 锏 / 逻各斯 的买卖策略切换点（秒）：
 //   剩余 > 这个值  -> 凑「精锐+普通」对，然后卖精锐
 //   剩余 <= 这个值 -> 维持「买完就卖普通」
@@ -1466,6 +1495,31 @@ bool sell_newest_unit(const State& state, const char* tag, bool live) {
     log("AR: [%s] 卖掉 inst=%d %s at (%d,%d)", tag, inst, display_full(id).c_str(), x, y);
     if (live) send_sell_xy(x, y);
     return true;
+}
+
+// 策略 4：刚买的那颗触发了「三合一」—— 把新合成的那张精锐立刻卖掉。
+bool sell_merged_elite(const State& state, const char* tag, bool live) {
+    for (int inst : g_watch.new_chars) {
+        std::string id;
+        for (const ItemInfo& unit : state.chars) {
+            if (unit.inst == inst) {
+                id = unit.id;
+                break;
+            }
+        }
+        if (id.empty() || !is_char_elite(id)) continue;   // 只认精锐（三合一的结果）
+        int x = 0;
+        int y = 0;
+        if (!pos_of_inst(state, inst, &x, &y)) {
+            log("AR: [%s] 三合一精锐 inst=%d 没有坐标，请手动卖", tag, inst);
+            return false;
+        }
+        log("AR: [%s] 三合一成精锐 %s inst=%d at (%d,%d) → 策略 4 立刻卖掉", tag,
+            display_full(id).c_str(), inst, x, y);
+        if (live) send_sell_xy(x, y);
+        return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -4203,6 +4257,42 @@ bool pair_sell_active(const State& state, const char* base) {
     return left > static_cast<long long>(g_pair_switch_sec.load()) * 1000LL;
 }
 
+// 买卖策略查表（base 是 _a 的基础 id）
+const SellPolicyCard* sell_policy_card(const char* base) {
+    for (const SellPolicyCard& card : kSellPolicies) {
+        if (strcmp(card.base, base) == 0) return &card;
+    }
+    return nullptr;
+}
+
+int sell_policy_of(const char* base) {
+    const SellPolicyCard* card = sell_policy_card(base);
+    return card ? card->value->load() : 3;   // 表外的（薇薇安娜 / 艾雅法拉等）按原来的「有精锐才卖普通」
+}
+
+// 逻各斯 / 锏：策略只在切换前生效；切换后固定 3（有精锐就卖买到的普通）
+int effective_sell_policy(const State& state, const char* base) {
+    const SellPolicyCard* card = sell_policy_card(base);
+    if (!card) return 3;
+    if (card->time_gated && !pair_sell_active(state, base)) return 3;
+    return card->value->load();
+}
+
+// 买到的这颗普通要不要买完就卖
+//   4 = 三合一后立即卖掉新合成的精锐（普通一直攒着，买完不卖）
+bool policy_sells_bought(const State& state, const char* base) {
+    const int policy = effective_sell_policy(state, base);
+    if (policy == 1) return true;
+    if (policy == 2 || policy == 4) return false;
+    const std::string elite = elite_of(base);
+    return !elite.empty() && count_id(state, elite) >= 1;
+}
+
+// 要不要走「凑成对后卖精锐」那一步
+bool policy_sells_elite(const State& state, const char* base) {
+    return effective_sell_policy(state, base) == 2;
+}
+
 // 精锐 + 普通各一个时，立刻把精锐卖掉。
 //   time_gated = true  -> 只在剩余时间 > 40 秒时做（逻各斯 / 锏）
 //   time_gated = false -> 全时段生效（黍）
@@ -4313,11 +4403,14 @@ bool swire_coin_step(const State& state) {
         return false;
     }
     // A 组无金币门槛：只要买得起（coin >= price）就买，不吃 coin>8 那一档
-    if (!g_allow_sell.load()) {
+    const bool sell_after = policy_sells_bought(state, "chess_char_3_27_a");
+    if (sell_after && !g_allow_sell.load()) {
         log("AR: %s A 诗怀雅要买完就卖，但「允许卖棋」没开，跳过", tag);
         return false;
     }
-    return perform_buy(state, swire.c_str(), true, "诗怀雅：拿盟约之币，买完就卖");
+    return perform_buy(state, swire.c_str(), sell_after,
+                       sell_after ? "诗怀雅：拿盟约之币，买完就卖"
+                                  : "诗怀雅：拿盟约之币，按策略（2/3/4）留着");
 }
 
 // ---------------------------------------------------------------------------
@@ -4354,12 +4447,14 @@ bool a_try_targets(const State& state) {
         if (bench_relief_step(state)) return true;   // 备战席满：先腾位，下一轮再买
         const std::string elite_id = elite_of(target.id);
         const int elite_count = elite_id.empty() ? 0 : count_id(state, elite_id);
-        const bool pair_mode = pair_sell_active(state, target.id);
-        const bool sell_this = elite_count >= 1 && !pair_mode;
-        log("AR: %s 买 %s slot=%d price=%d coin=%d  已有精锐=%d -> %s", loop_name(g_loop.kind),
-            target.label, slot, slot_price_of(state, slot), state.coin, elite_count,
+        const int policy = effective_sell_policy(state, target.id);
+        const bool sell_this = policy_sells_bought(state, target.id);
+        log("AR: %s 买 %s slot=%d price=%d coin=%d  已有精锐=%d 策略=%d -> %s",
+            loop_name(g_loop.kind), target.label, slot, slot_price_of(state, slot), state.coin,
+            elite_count, policy,
             sell_this ? "买完把这颗普通卖掉"
-                      : (pair_mode ? "留着凑「精锐+普通」对，精锐由成对规则卖" : "攒着等三合一"));
+                      : (policy == 2 ? "留着凑「精锐+普通」对，精锐由成对规则卖"
+                                     : "攒着等三合一"));
         if (sell_this && !g_allow_sell.load()) {
             loop_finish("买完要卖但「允许卖棋」没开");
             return true;
@@ -4470,10 +4565,22 @@ bool a_decide(const State& state, bool with_b) {
         }
     }
 
-    // 精锐 + 普通各一个就先处理精锐：逻各斯 >40s 才做，黍全时段做
+    // 精锐 + 普通各一个就先处理精锐：逻各斯 >切换点 才做，黍全时段做
+    // （策略 = 2 才走这一步；1 = 买完就卖普通，3 = 有精锐就卖买到的普通）
     if (!visi_capped) {
-        if (sell_elite_when_pair(state, "chess_char_6_08_a", true)) return true;
-        if (sell_elite_when_pair(state, "chess_char_5_05_a", false)) return true;
+        if (policy_sells_elite(state, "chess_char_6_08_a") &&
+            sell_elite_when_pair(state, "chess_char_6_08_a", true)) {
+            return true;
+        }
+        if (policy_sells_elite(state, "chess_char_5_05_a") &&
+            sell_elite_when_pair(state, "chess_char_5_05_a", false)) {
+            return true;
+        }
+        // 诗怀雅：策略 2 时凑成对后卖精锐
+        if (policy_sells_elite(state, "chess_char_3_27_a") &&
+            sell_elite_when_pair(state, "chess_char_3_27_a", false)) {
+            return true;
+        }
     }
 
     if (g_loop.kind == kLoopABVisi && !with_b && g_loop.refreshes % 10 == 0) {
@@ -4852,20 +4959,30 @@ bool b_rules(const State& state) {
         // 11. 先清变形同构体，别把装备席堵死
         if (iso_manage_step(state)) return true;
 
-        // 1. 锏：有精锐+普通各一个且剩余 > 切换点 -> 先卖精锐
-        if (sell_elite_when_pair(state, "chess_char_6_14_a", true)) return true;
+        // 1. 锏：策略 2 且在切换前 -> 凑成对后卖精锐
+        if (policy_sells_elite(state, "chess_char_6_14_a") &&
+            sell_elite_when_pair(state, "chess_char_6_14_a", true)) {
+            return true;
+        }
+        // 忍冬 / 仇白：策略 2 时同样「凑成对后卖精锐」
+        if (policy_sells_elite(state, "chess_char_3_13_a") &&
+            sell_elite_when_pair(state, "chess_char_3_13_a", false)) {
+            return true;
+        }
+        if (policy_sells_elite(state, "chess_char_4_23_a") &&
+            sell_elite_when_pair(state, "chess_char_4_23_a", false)) {
+            return true;
+        }
 
         // 10. 拟态物质 / 简易通讯机：等效于再买一个同名普通
         if (mimic_merge_step(state)) return true;
 
-        const std::string jian_elite = elite_of("chess_char_6_14_a");
-        const bool jian_has_elite = !jian_elite.empty() && count_id(state, jian_elite) >= 1;
-        const bool jian_pair_mode = pair_sell_active(state, "chess_char_6_14_a");
-        const bool jian_sell_after = jian_has_elite && !jian_pair_mode;
+        const bool jian_sell_after = policy_sells_bought(state, "chess_char_6_14_a");
+        const int jian_policy = effective_sell_policy(state, "chess_char_6_14_a");
         if (buy("chess_char_6_14_a", jian_sell_after,
-                jian_sell_after ? "已有精锐锏，买完卖掉这颗普通"
-                                : (jian_pair_mode ? "留着凑「精锐+普通」对，精锐由成对规则卖"
-                                                  : "还没有精锐锏，攒着"))) {
+                jian_sell_after ? "按策略：买完卖掉这颗普通"
+                                : (jian_policy == 2 ? "留着凑「精锐+普通」对，精锐由成对规则卖"
+                                                    : "还没有精锐锏，攒着"))) {
             return true;
         }
 
@@ -4888,15 +5005,17 @@ bool b_rules(const State& state) {
             return true;
         }
 
-        // 4. 忍冬：迅捷 < 230（受开关控制）
+        // 4. 忍冬：迅捷 < 230（受开关控制），买卖策略见 g_policy_rendong（默认 1 = 买完就卖）
         if (g_switch_rendong.load() && state.swift >= 0 && state.swift < 230 &&
-            buy("chess_char_3_13_a", true, "迅捷<230，买完卖掉")) {
+            buy("chess_char_3_13_a", policy_sells_bought(state, "chess_char_3_13_a"),
+                "迅捷<230，按买卖策略")) {
             return true;
         }
 
-        // 5. 仇白：灵巧 < 490（受开关控制）
+        // 5. 仇白：灵巧 < 490（受开关控制），买卖策略见 g_policy_qiubai（默认 1 = 买完就卖）
         if (g_switch_qiubai.load() && state.skillful >= 0 && state.skillful < 490 &&
-            buy("chess_char_4_23_a", true, "灵巧<490，买完卖掉")) {
+            buy("chess_char_4_23_a", policy_sells_bought(state, "chess_char_4_23_a"),
+                "灵巧<490，按买卖策略")) {
             return true;
         }
 
@@ -5148,6 +5267,18 @@ void loop_tick(const State& state) {
             if (sell_newest_unit(state, loop_name(g_loop.kind), g_live.load())) {
                 ++g_loop.sells;
                 publish_loop("卖完，准备下一轮", "");
+            }
+        } else if (!g_loop.pending_base.empty() &&
+                   effective_sell_policy(state, g_loop.pending_base.c_str()) == 4) {
+            // 策略 4：三合一成了精锐就立刻卖掉那张精锐（跟其它卖棋一样要「允许卖棋」）
+            if (!g_allow_sell.load()) {
+                log("AR: %s 策略 4：三合一精锐该卖，但「允许卖棋」没开，留着",
+                    loop_name(g_loop.kind));
+            } else if (sell_merged_elite(state, loop_name(g_loop.kind), g_live.load())) {
+                ++g_loop.sells;
+                publish_loop("卖三合一精锐", "");
+            } else {
+                log("AR: %s 策略 4：这颗没合成精锐，留着", loop_name(g_loop.kind));
             }
         } else {
             log("AR: %s 这颗留着", loop_name(g_loop.kind));
@@ -5766,6 +5897,33 @@ void draw(void*, const ArkFrameV1* frame) {
                            loop.running ? loop_name(loop.kind) : "", loop.buys, loop.sells,
                            loop.equips, loop.refreshes, loop.max_refresh, loop.phase.c_str(),
                            loop.reason.empty() ? "" : loop.reason.c_str());
+    }
+
+    // ---- 买卖策略 ----
+    ImGui::Separator();
+    if (ImGui::CollapsingHeader("买卖策略（买入后怎么卖）")) {
+        ImGui::TextUnformatted("1 = 立即出售 · 2 = 有精锐形态则出售精锐形态 · 3 = 有精锐形态则出售普通形态");
+        ImGui::TextUnformatted("4 = 三合一后立即出售那张精锐 · 逻各斯 / 锏 只在切换点前生效（切换后按 3）");
+        static const char* kPolicyNames[] = {"1 立即卖", "2 卖精锐", "3 卖普通", "4 三合一卖精锐"};
+        int col = 0;
+        for (const SellPolicyCard& card : kSellPolicies) {
+            if (col++ % 3 != 0) ImGui::SameLine();
+            const bool off = card.sw != nullptr && !card.sw->load();
+            if (off) ImGui::BeginDisabled();
+            int v = card.value->load() - 1;
+            if (v < 0) v = 0;
+            if (v > 3) v = 3;
+            char id[64];
+            snprintf(id, sizeof(id), "##policy_%s", card.base);
+            ImGui::SetNextItemWidth(130);
+            if (ImGui::Combo(id, &v, kPolicyNames, 4)) {
+                card.value->store(v + 1);
+                log("AR: 买卖策略 %s -> %d", card.label, v + 1);
+            }
+            if (off) ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::Text("%s%s", card.label, off ? "（开关 OFF，不买）" : "");
+        }
     }
 
     // ---- 商店 ----
