@@ -1718,8 +1718,15 @@ enum LoopKind {
     kLoopAB = 3,      // A 组优先，落空转 B 组，再落空才刷新
     kLoopABVisi = 4,  // 同 AB，但远见层数 < 150 时跳过 B 组
     kLoopD = 5,       // D 组：陈 / 锏 / 雪猎 / 角峰 / 仇白 / 魔王
+    kLoopAD = 6,      // A 组优先，落空转 D 组，再落空才刷新
 };
 std::atomic<int> g_loop_kind{0};
+
+// 跑的是不是 D 组那一套（D 或 AD）：仇白的切换点、三选一优先级都按这个切
+bool d_group_active() {
+    const int kind = g_loop_kind.load();
+    return kind == kLoopD || kind == kLoopAD;
+}
 
 // A 组在前，B 组按 1. 到 7. 的顺序。普通版和精英版都认。
 // mode: 0 = 留着 / 1 = 已有精锐就把这颗普通卖掉 / 2 = 拿完就卖（燃料干员）
@@ -1762,10 +1769,31 @@ const ChoiceTarget kChoiceTargetsD[] = {
     {"chess_item_6_03_e_a", 0},  // 变形同构体：留着
 };
 
+// AD 合并循环：A 组优先，然后 D 组那套（陈 / 锏 / 雪猎 / 角峰 / 仇白 / 魔王）
+const ChoiceTarget kChoiceTargetsAD[] = {
+    {"chess_char_6_08_a", 1},    // A 逻各斯
+    {"chess_char_5_05_a", 1},    // A 黍
+    {"chess_char_3_27_a", 2},    // A 诗怀雅：拿完就卖
+    {"diy", 1},                  // 赤刃明霄陈（所有 diy 槽位）
+    {"chess_char_6_14_a", 1},    // 锏
+    {"chess_char_2_05_a", 1},    // 雪猎
+    {"chess_char_1_06_a", 1},    // 角峰
+    {"chess_char_4_23_a", 1},    // 仇白
+    {"chess_char_6_12_a", 1},    // 魔王
+    {"chess_char_6_19_a", 2},    // 缪尔赛思：拿完就卖（出同构体）
+    {"chess_item_4_10_e_a", 0},  // 谢拉格不融冰：留着
+    {"chess_item_6_03_e_a", 0},  // 变形同构体：留着
+};
+
 const ChoiceTarget* active_choice_targets(size_t* count) {
-    if (g_loop_kind.load() == kLoopD) {
+    const int kind = g_loop_kind.load();
+    if (kind == kLoopD) {
         *count = sizeof(kChoiceTargetsD) / sizeof(kChoiceTargetsD[0]);
         return kChoiceTargetsD;
+    }
+    if (kind == kLoopAD) {
+        *count = sizeof(kChoiceTargetsAD) / sizeof(kChoiceTargetsAD[0]);
+        return kChoiceTargetsAD;
     }
     *count = sizeof(kChoiceTargets) / sizeof(kChoiceTargets[0]);
     return kChoiceTargets;
@@ -4135,6 +4163,8 @@ const char* loop_name(int kind) {
     if (kind == kLoopAB) return "AB循环";
     if (kind == kLoopABVisi) return "ABV循环";
     if (kind == kLoopD) return "D循环";
+    if (kind == kLoopAD) return "AD循环";
+    if (kind == kLoopD) return "D循环";
     return "A循环";
 }
 
@@ -4408,7 +4438,7 @@ int effective_sell_policy(const State& state, const char* base) {
     if (!card) return 3;
     const bool time_gated =
         card->time_gated ||
-        (g_loop.kind == kLoopD && strcmp(base, "chess_char_4_23_a") == 0);
+        (d_group_active() && strcmp(base, "chess_char_4_23_a") == 0);
     if (time_gated && !pair_sell_active(state, base)) return 3;
     return card->value->load();
 }
@@ -4620,12 +4650,14 @@ bool loop_refresh_step(const State& state) {
     return true;
 }
 
-// 这两个在下面定义，A 组决策（AB 合并模式）要转发调用
+// 这两个在下面定义，A 组决策（AB / AD 合并模式）要转发调用
 void b_report(const State& state);
 bool b_rules(const State& state);
+void d_report(const State& state);
+bool d_rules(const State& state);
 
-// A 组决策。with_b = true 时，A 落空继续试 B 组（AB 合并循环）。
-bool a_decide(const State& state, bool with_b) {
+// A 组决策。with_b / with_d = true 时，A 落空继续试 B 组 / D 组（AB、AD 合并循环）。
+bool a_decide(const State& state, bool with_b, bool with_d) {
     const char* tag = loop_name(g_loop.kind);
 
     if (!g_live.load()) {
@@ -4651,6 +4683,8 @@ bool a_decide(const State& state, bool with_b) {
         }
         if (with_b) {
             b_report(state);
+        } else if (with_d) {
+            d_report(state);
         } else {
             log("AR: [DRY] %s 两个都不在 -> %s (coin=%d price=%d free=%d)", tag,
                 can_refresh(state) ? "会刷新" : "刷新不可用", state.coin, state.refresh_price,
@@ -4710,6 +4744,7 @@ bool a_decide(const State& state, bool with_b) {
     if (mira_idol_step(state)) return true;
     if (deploy_elites_step(state)) return true;
     if (with_b && b_rules(state)) return true;
+    if (with_d && d_rules(state)) return true;
     return loop_refresh_step(state);
 }
 
@@ -5764,6 +5799,7 @@ void loop_tick(const State& state) {
     if (request == 4) loop_start(kLoopAB, g_loop_max_refresh.load());
     if (request == 5) loop_start(kLoopABVisi, g_loop_max_refresh.load());
     if (request == 8) loop_start(kLoopD, g_loop_max_refresh.load());
+    if (request == 9) loop_start(kLoopAD, g_loop_max_refresh.load());
 
     if (!g_loop.active) return;
     if (g_post_buy.active) return;   // 三选一还没结束，循环暂停
@@ -5824,13 +5860,15 @@ void loop_tick(const State& state) {
         return;
     }
 
-    const bool acted = (g_loop.kind == kLoopB)
-                           ? b_decide(state)
-                           : (g_loop.kind == kLoopD)
-                                 ? d_decide(state)
-                                 : a_decide(state, g_loop.kind == kLoopAB ||
-                                                       (g_loop.kind == kLoopABVisi &&
-                                                        state.visi >= 150));
+    const bool acted =
+        (g_loop.kind == kLoopB)
+            ? b_decide(state)
+            : (g_loop.kind == kLoopD)
+                  ? d_decide(state)
+                  : a_decide(state,
+                             g_loop.kind == kLoopAB ||
+                                 (g_loop.kind == kLoopABVisi && state.visi >= 150),
+                             g_loop.kind == kLoopAD);
     if (acted) g_loop.last_action = now;
 }
 
@@ -6334,6 +6372,12 @@ void draw(void*, const ArkFrameV1* frame) {
         }
         ImGui::SameLine();
         ImGui::TextUnformatted("D 组循环 — ①陈 ②锏/雪猎/角峰 ③仇白 ④冰/同构体 ⑤魔王 / 刷新");
+        if (ImGui::Button(loop.running && loop.kind == kLoopAD ? "AD 运行中" : "一键 AD组循环",
+                          ImVec2(140, 0))) {
+            g_loop_request.store(9);
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted("AD 合并 — A 组优先（逻各斯/黍/诗怀雅/艾雅法拉），落空转 D 组，再落空才刷新");
         if (ImGui::Button("停止循环", ImVec2(90, 0))) g_loop_request.store(2);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(110);
