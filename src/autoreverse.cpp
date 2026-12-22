@@ -1861,6 +1861,7 @@ bool do_choice(const State& state, bool live, const char* tag, bool* want_sell_o
             if (!limit_card->sw->load() || limit_card->limit->load() <= 0) continue;
         }
         const bool is_diy = strcmp(target.id, "diy") == 0;
+        if (is_diy && g_diy_limit.load() <= 0) continue;   // 陈上限 0 = 跳过，三选一也不拿
         const std::string elite_id = is_diy ? std::string() : elite_of(target.id);
         for (const SlotInfo& slot : state.slots) {
             const bool hit = is_diy ? is_diy_id(slot.id)
@@ -6458,22 +6459,23 @@ void draw(void*, const ArkFrameV1* frame) {
                     limit == 0 ? "，跳过买入" : "");
             }
         }
+        // D 组的陈精锐上限：跟 B 组那三张卡一样 0~3，0 = 跳过不买
         ImGui::SameLine();
         ImGui::TextUnformatted("陈精锐上限");
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("D 组：想要几个精锐赤刃明霄陈（1~3，全部 diy 槽位算同一只）；普通版自动攒到 上限×3 份");
+            ImGui::SetTooltip("D 组：想要几个精锐赤刃明霄陈（0~3，全部 diy 槽位算同一只）；0 = 跳过，永远不买");
         }
         ImGui::SameLine();
         {
-            static const char* kDiyLimits[] = {"1 个", "2 个", "3 个"};
-            int diy_limit = g_diy_limit.load() - 1;
+            static const char* kDiyLimits[] = {"0 个", "1 个", "2 个", "3 个"};
+            int diy_limit = g_diy_limit.load();
             if (diy_limit < 0) diy_limit = 0;
-            if (diy_limit > 2) diy_limit = 2;
+            if (diy_limit > 3) diy_limit = 3;
             ImGui::SetNextItemWidth(110);
-            if (ImGui::Combo("##diylimit", &diy_limit, kDiyLimits, 3)) {
-                g_diy_limit.store(diy_limit + 1);
-                log("AR: 陈精锐上限 -> %d 个（普通合计最多 %d 份）", diy_limit + 1,
-                    (diy_limit + 1) * 3);
+            if (ImGui::Combo("##diylimit", &diy_limit, kDiyLimits, 4)) {
+                g_diy_limit.store(diy_limit);
+                log("AR: 陈精锐上限 -> %d 个（普通合计最多 %d 份）%s", diy_limit, diy_limit * 3,
+                    diy_limit == 0 ? "，跳过买入" : "");
             }
         }
         ImGui::TextColored(loop.running ? ImVec4(0.4f, 1, 0.5f, 1) : ImVec4(0.6f, 0.6f, 0.6f, 1),
