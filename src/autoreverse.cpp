@@ -50,7 +50,7 @@
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.1.0";
+constexpr const char* kVersion = "1.1.1";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -1189,11 +1189,14 @@ bool resolve_pos(const State& state, const PosInfo& entry, int* x, int* y,
 }
 
 int pos_of_inst(const State& state, int inst, int* x, int* y) {
+    // 同一 instId 可能同时有 CHAR 与 TOKEN 两条位置记录（召唤物沿用了干员的 instId）——优先 CHAR/EQUIP
+    const PosInfo* best = nullptr;
     for (const PosInfo& entry : state.positions) {
         if (entry.inst != inst) continue;
-        return resolve_pos(state, entry, x, y, nullptr) ? 1 : 0;
+        if (!best || (entry.type == 0 && best->type != 0)) best = &entry;
     }
-    return 0;
+    if (!best) return 0;
+    return resolve_pos(state, *best, x, y, nullptr) ? 1 : 0;
 }
 
 // ---- 场地相关的纯查询（全部基于 State，零坐标常量） ----
@@ -1251,6 +1254,7 @@ struct Cmd {
     int a = 0;
     int b = 0;
     int c = 0;
+    int d = -1;                // move=inst,p0,p1,dir: explicit facing override (-1 = keep current)
     int limit = 0;            // >0: 持有(普通+精英)达到这个数就不买
     bool skip_if_elite = false;  // true: 已有精英版就不买
     bool sell_after = false;     // true: 买完立刻把刚买的这颗卖掉（忍冬/缪尔赛思/耶拉/卡涅利安/仇白）
@@ -2672,10 +2676,8 @@ void* lazy_method(void*& slot, const char* name, int arity) {
 bool do_move(const State& state, int inst, int to0, int to1, int dir, const char* tag) {
     const PosInfo* src = nullptr;
     for (const PosInfo& entry : state.positions) {
-        if (entry.inst == inst) {
-            src = &entry;
-            break;
-        }
+        if (entry.inst != inst) continue;
+        if (!src || (entry.type == 0 && src->type != 0)) src = &entry;
     }
     if (!src) {
         log("AR: [%s] 找不到 inst=%d", tag, inst);
@@ -2687,8 +2689,8 @@ bool do_move(const State& state, int inst, int to0, int to1, int dir, const char
         log("AR: [%s] inst=%d 解不出起点坐标", tag, inst);
         return false;
     }
-    if (s0 == to0 && s1 == to1) {
-        log("AR: [%s] inst=%d 已经在 (%d,%d)，跳过", tag, inst, s0, s1);
+    if (s0 == to0 && s1 == to1 && src->dir == dir) {
+        log("AR: [%s] inst=%d 已经在 (%d,%d) dir=%d，跳过", tag, inst, s0, s1, dir);
         return false;
     }
 
@@ -4078,9 +4080,9 @@ void exec(Cmd& cmd) {
             } else if (cmd.arg == "legal") {
                 probe_legal_moves(state, cmd.a, mode);
             } else if (cmd.arg == "move") {
-                int dir = -1;
+                int dir = cmd.d;
                 for (const PosInfo& entry : state.positions) {
-                    if (entry.inst == cmd.a) dir = entry.dir >= 0 ? entry.dir : 1;
+                    if (entry.inst == cmd.a && dir < 0) dir = entry.dir >= 0 ? entry.dir : 1;
                 }
                 if (!g_live.load()) {
                     log("AR: [%s] 干跑：会移动 inst=%d -> (%d,%d) dir=%d", mode, cmd.a, cmd.b,
@@ -4750,6 +4752,8 @@ bool a_decide(const State& state, bool with_b, bool with_d) {
 }
 
 // 干跑用的 B 组体检表：不动作，只把每条规则的可做性打出来。
+int mosha_owned_count(const State& state);
+int equip_owned_id(const State& state, const char* id);
 void b_report(const State& state) {
     log("AR: [DRY] B循环 coin=%d (>8 %s)  迅捷=%d 灵巧=%d", state.coin,
         state.coin > 8 ? "yes" : "no", state.swift, state.skillful);
@@ -4806,16 +4810,13 @@ void b_report(const State& state) {
         owns_item(state, kIce) ? "yes" : "no",
         slot_of(state, "chess_item_4_10_e_a") >= 0 ? "有" : "无",
         slot_of(state, "chess_char_3_08_a") >= 0 ? "有" : "无");
-    log("AR: [DRY] 7. 魔王装备（两个进阶可靠怀表）  魔王=%s  怀表=%d",
+    log("AR: [DRY] 7. 魔王装备（迅捷作战粮 / 可靠怀表 任意组合，金优先）  魔王=%s  "
+        "怀表 普通=%d 精锐=%d  作战粮 普通=%d 精锐=%d  合计=%d",
         count_id(state, "chess_char_6_12_b") ? "精锐" :
             (count_id(state, "chess_char_6_12_a") ? "普通" : "没有"),
-        [&]() {
-            int n = 0;
-            for (const ItemInfo& item : state.equips) {
-                if (item.id == "chess_item_4_11_e_b") ++n;
-            }
-            return n;
-        }());
+        equip_owned_id(state, "chess_item_4_11_e_a"), equip_owned_id(state, "chess_item_4_11_e_b"),
+        equip_owned_id(state, "chess_item_3_04_e_a"), equip_owned_id(state, "chess_item_3_04_e_b"),
+        mosha_owned_count(state));
     {
         std::vector<const ItemInfo*> jians = find_id(state, "chess_char_6_14_b");
         static const std::vector<std::string> kIso = {"chess_item_6_03_e_a", "chess_item_6_09_e_b"};
@@ -5042,6 +5043,73 @@ bool mimic_merge_step(const State& state) {
         }
     }
     return false;
+}
+
+// ---------------------------------------------------------------------------
+// 魔王装备：迅捷作战粮 / 可靠怀表 任意组合（2 格）
+//   - 有哪个装哪个，金（精锐 _e_b）优先；两件普通同名会自动合成一件精锐
+//   - 魔王两格都满了就不再额外买；手里合计（含已穿）不足 2 件才补
+//   - 商店只出现普通的（_e_a），进阶（_e_b）不会在店里出现
+const char* const kMoshaEquipOrder[] = {
+    "chess_item_4_11_e_b",   // 可靠怀表·精锐
+    "chess_item_3_04_e_b",   // 迅捷作战粮·精锐
+    "chess_item_4_11_e_a",   // 可靠怀表
+    "chess_item_3_04_e_a",   // 迅捷作战粮
+};
+
+bool is_mosha_equip_id(const std::string& id) {
+    for (const char* want : kMoshaEquipOrder) {
+        if (id == want) return true;
+    }
+    return false;
+}
+
+const ItemInfo* mosha_pick(const State& state) {
+    std::vector<const ItemInfo*> moshas = find_id(state, "chess_char_6_12_b");
+    if (moshas.empty()) moshas = find_id(state, "chess_char_6_12_a");
+    return moshas.empty() ? nullptr : moshas.front();
+}
+
+// 魔王身上已经穿了几个这类装备（迅捷粮 / 怀表）
+int mosha_worn_count(const State& state, const ItemInfo& mosha) {
+    int worn = 0;
+    for (int slot : mosha.slots) {
+        for (const ItemInfo& item : state.equips) {
+            if (item.inst == slot && is_mosha_equip_id(item.id)) ++worn;
+        }
+    }
+    return worn;
+}
+
+// 手里空闲、能装的（金优先）；返回 inst，-1 = 没有
+int mosha_free_equip(const State& state, std::string* name_out) {
+    for (const char* want : kMoshaEquipOrder) {
+        for (const ItemInfo& item : state.equips) {
+            if (item.id != want) continue;
+            if (is_worn(state, item.inst)) continue;
+            if (!in_equip_hand(state, item.inst)) continue;
+            if (name_out) *name_out = display_name(want);
+            return item.inst;
+        }
+    }
+    return -1;
+}
+
+// 手里 + 已穿的这类装备合计
+int mosha_owned_count(const State& state) {
+    int total = 0;
+    for (const ItemInfo& item : state.equips) {
+        if (is_mosha_equip_id(item.id)) ++total;
+    }
+    return total;
+}
+
+int equip_owned_id(const State& state, const char* id) {
+    int total = 0;
+    for (const ItemInfo& item : state.equips) {
+        if (item.id == id) ++total;
+    }
+    return total;
 }
 
 // B 组七条规则本体。返回 true 表示已经做了一个动作。
@@ -5306,46 +5374,48 @@ bool b_rules(const State& state) {
             }
         }
 
-        // 7. 魔王装备：两个「进阶的可靠怀表」（chess_item_4_11_e_b）
-        //   不再装备变形同构体 + 迅捷作战粮
+        // 7. 魔王装备：迅捷作战粮 / 可靠怀表 任意组合（2 格），金优先，满了就不再买
         {
-            static const std::vector<std::string> kWatch = {"chess_item_4_11_e_b"};
-            std::vector<const ItemInfo*> moshas = find_id(state, "chess_char_6_12_b");
-            if (moshas.empty()) moshas = find_id(state, "chess_char_6_12_a");
-            if (!moshas.empty()) {
-                const ItemInfo* mosha = moshas.front();
-                int worn = 0;
-                for (int slot : mosha->slots) {
-                    for (const ItemInfo& item : state.equips) {
-                        if (item.inst == slot && item.id == "chess_item_4_11_e_b") ++worn;
+            const ItemInfo* mosha = mosha_pick(state);
+            const int worn = mosha ? mosha_worn_count(state, *mosha) : 0;
+            if (mosha && worn < 2) {
+                if (equip_slot_full(*mosha)) {
+                    if (g_loop.refreshes % 5 == 0) {
+                        log("AR: B循环 7. 魔王 inst=%d 装备槽已满 (%zu 件)，作战粮/怀表 %d/2 装不上",
+                            mosha->inst, mosha->slots.size(), worn);
                     }
-                }
-                if (worn < 2) {
-                    if (equip_slot_full(*mosha)) {
-                        if (g_loop.refreshes % 5 == 0) {
-                            log("AR: B循环 7. 魔王 inst=%d 装备槽已满 (%zu 件)，可靠怀表 %d/2 装不上",
-                                mosha->inst, mosha->slots.size(), worn);
-                        }
-                    } else {
-                        log("AR: B循环 7. 魔王 inst=%d 缺可靠怀表（进阶）%d/2", mosha->inst, worn);
-                        const int equip = free_instance(kWatch);
-                        if (equip >= 0) {
-                            char key[64];
-                            snprintf(key, sizeof(key), "equip %d", equip);
-                            if (equip_repeat_guard(key)) {
-                                return equip_to(equip, mosha->inst, "可靠怀表（进阶）");
-                            }
+                } else {
+                    std::string name;
+                    const int equip = mosha_free_equip(state, &name);
+                    log("AR: B循环 7. 魔王 inst=%d 缺作战粮/怀表 %d/2（可装=%s）", mosha->inst, worn,
+                        equip >= 0 ? name.c_str() : "无");
+                    if (equip >= 0) {
+                        char key[64];
+                        snprintf(key, sizeof(key), "equip %d", equip);
+                        if (equip_repeat_guard(key)) {
+                            return equip_to(equip, mosha->inst, name.c_str());
                         }
                     }
                 }
             }
-            // 可靠怀表数量不足（< 2）时在商店补
-            int owned_watch = 0;
-            for (const ItemInfo& item : state.equips) {
-                if (item.id == "chess_item_4_11_e_b") ++owned_watch;
-            }
-            if (owned_watch < 2 && buy("chess_item_4_11_e_b", false, "可靠怀表不足 2 个")) {
-                return true;
+            // 两格都满了就不再额外买；手里合计不足 2 件才补（商店只卖普通的，2 件同名合精锐）
+            if (!(mosha && equip_slot_full(*mosha)) && (!mosha || worn < 2) &&
+                mosha_owned_count(state) < 2) {
+                const bool swift_ok = state.swift < 0 || state.swift >= 230;
+                // 手里已有 1 件普通的 -> 优先凑第 2 件合精锐
+                if (swift_ok && equip_owned_id(state, "chess_item_3_04_e_a") > 0 &&
+                    buy("chess_item_3_04_e_a", false, "迅捷作战粮凑第 2 件合精锐")) {
+                    return true;
+                }
+                if (equip_owned_id(state, "chess_item_4_11_e_a") > 0 &&
+                    buy("chess_item_4_11_e_a", false, "可靠怀表凑第 2 件合精锐")) {
+                    return true;
+                }
+                // 什么都没有：迅捷粮（迅捷 >= 230 时）→ 怀表，有哪个买哪个
+                if (swift_ok && buy("chess_item_3_04_e_a", false, "魔王装备：迅捷作战粮")) {
+                    return true;
+                }
+                if (buy("chess_item_4_11_e_a", false, "魔王装备：可靠怀表")) return true;
             }
         }
     }
@@ -5640,36 +5710,38 @@ bool d_rules(const State& state) {
         // 6b 多余不融冰
         if (spare_ice_step()) return true;
 
-        // ⑤ 魔王装备：两颗「进阶的可靠怀表」（chess_item_4_11_e_b），不足就在商店补
+        // ⑤ 魔王装备：迅捷作战粮 / 可靠怀表 任意组合（2 格），金优先，满了就不再买（同 B 组 7）
         {
-            static const std::vector<std::string> kWatch = {"chess_item_4_11_e_b"};
-            std::vector<const ItemInfo*> moshas = find_id(state, "chess_char_6_12_b");
-            if (moshas.empty()) moshas = find_id(state, "chess_char_6_12_a");
-            if (!moshas.empty()) {
-                const ItemInfo* mosha = moshas.front();
-                int worn = 0;
-                for (int slot : mosha->slots) {
-                    for (const ItemInfo& item : state.equips) {
-                        if (item.inst == slot && item.id == "chess_item_4_11_e_b") ++worn;
-                    }
-                }
-                if (worn < 2 && !equip_slot_full(*mosha)) {
-                    const int equip = free_instance(kWatch);
-                    if (equip >= 0) {
-                        char key[64];
-                        snprintf(key, sizeof(key), "equip %d", equip);
-                        if (equip_repeat_guard(key)) {
-                            return equip_to(equip, mosha->inst, "可靠怀表（进阶）");
-                        }
+            const ItemInfo* mosha = mosha_pick(state);
+            const int worn = mosha ? mosha_worn_count(state, *mosha) : 0;
+            if (mosha && worn < 2 && !equip_slot_full(*mosha)) {
+                std::string name;
+                const int equip = mosha_free_equip(state, &name);
+                log("AR: %s ⑤ 魔王 inst=%d 缺作战粮/怀表 %d/2（可装=%s）", tag, mosha->inst, worn,
+                    equip >= 0 ? name.c_str() : "无");
+                if (equip >= 0) {
+                    char key[64];
+                    snprintf(key, sizeof(key), "equip %d", equip);
+                    if (equip_repeat_guard(key)) {
+                        return equip_to(equip, mosha->inst, name.c_str());
                     }
                 }
             }
-            int owned_watch = 0;
-            for (const ItemInfo& item : state.equips) {
-                if (item.id == "chess_item_4_11_e_b") ++owned_watch;
-            }
-            if (owned_watch < 2 && buy("chess_item_4_11_e_b", false, "可靠怀表不足 2 个")) {
-                return true;
+            if (!(mosha && equip_slot_full(*mosha)) && (!mosha || worn < 2) &&
+                mosha_owned_count(state) < 2) {
+                const bool swift_ok = state.swift < 0 || state.swift >= 230;
+                if (swift_ok && equip_owned_id(state, "chess_item_3_04_e_a") > 0 &&
+                    buy("chess_item_3_04_e_a", false, "迅捷作战粮凑第 2 件合精锐")) {
+                    return true;
+                }
+                if (equip_owned_id(state, "chess_item_4_11_e_a") > 0 &&
+                    buy("chess_item_4_11_e_a", false, "可靠怀表凑第 2 件合精锐")) {
+                    return true;
+                }
+                if (swift_ok && buy("chess_item_3_04_e_a", false, "魔王装备：迅捷作战粮")) {
+                    return true;
+                }
+                if (buy("chess_item_4_11_e_a", false, "魔王装备：可靠怀表")) return true;
             }
         }
     }
@@ -6001,8 +6073,8 @@ void poll_flag_commands() {
         cmd.a = inst;
         cmd.b = p0;
         cmd.c = p1;
+        cmd.d = dir;
         push(std::move(cmd));
-        (void)dir;
         return;
     }
     if (body == "time") {
