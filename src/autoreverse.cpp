@@ -50,7 +50,7 @@
 namespace {
 
 constexpr const char* kName = "AutoReverse";
-constexpr const char* kVersion = "1.1.1";
+constexpr const char* kVersion = "1.1.2";
 constexpr DWORD kTickIntervalMs = 100;
 constexpr DWORD kInitRetryMs = 1000;
 constexpr DWORD kStateRefreshMs = 150;
@@ -1609,10 +1609,7 @@ const char* buy_gate(const State& state, const Cmd& cmd) {
     if (id == "chess_char_4_23_a" && state.skillful >= 0 && state.skillful >= 490) {
         return "灵巧已 >= 490，不需要再刷仇白";
     }
-    if ((id == "chess_item_3_04_e_a" || id == "chess_char_3_02_a") && state.swift >= 0 &&
-        state.swift < 230) {
-        return "迅捷还 < 230，作战粮阶段未到";
-    }
+    // 迅捷作战粮 / 卡涅利安：不再看迅捷层数（只作为魔王装备的条件，在规则 7 里判断）
     return nullptr;
 }
 
@@ -5401,9 +5398,9 @@ bool b_rules(const State& state) {
             // 两格都满了就不再额外买；手里合计不足 2 件才补（商店只卖普通的，2 件同名合精锐）
             if (!(mosha && equip_slot_full(*mosha)) && (!mosha || worn < 2) &&
                 mosha_owned_count(state) < 2) {
-                const bool swift_ok = state.swift < 0 || state.swift >= 230;
+                // 迅捷层数不再是门槛：迅捷粮 / 卡涅利安只在「魔王还缺装备」时才买
                 // 手里已有 1 件普通的 -> 优先凑第 2 件合精锐
-                if (swift_ok && equip_owned_id(state, "chess_item_3_04_e_a") > 0 &&
+                if (equip_owned_id(state, "chess_item_3_04_e_a") > 0 &&
                     buy("chess_item_3_04_e_a", false, "迅捷作战粮凑第 2 件合精锐")) {
                     return true;
                 }
@@ -5411,11 +5408,10 @@ bool b_rules(const State& state) {
                     buy("chess_item_4_11_e_a", false, "可靠怀表凑第 2 件合精锐")) {
                     return true;
                 }
-                // 什么都没有：迅捷粮（迅捷 >= 230 时）→ 怀表，有哪个买哪个
-                if (swift_ok && buy("chess_item_3_04_e_a", false, "魔王装备：迅捷作战粮")) {
-                    return true;
-                }
+                // 什么都没有：迅捷粮 → 怀表 → 卡涅利安（买完就卖，产一颗迅捷作战粮）
+                if (buy("chess_item_3_04_e_a", false, "魔王装备：迅捷作战粮")) return true;
                 if (buy("chess_item_4_11_e_a", false, "魔王装备：可靠怀表")) return true;
+                if (buy("chess_char_3_02_a", true, "卡涅利安产迅捷作战粮（魔王装备）")) return true;
             }
         }
     }
@@ -5729,8 +5725,8 @@ bool d_rules(const State& state) {
             }
             if (!(mosha && equip_slot_full(*mosha)) && (!mosha || worn < 2) &&
                 mosha_owned_count(state) < 2) {
-                const bool swift_ok = state.swift < 0 || state.swift >= 230;
-                if (swift_ok && equip_owned_id(state, "chess_item_3_04_e_a") > 0 &&
+                // 迅捷层数不再是门槛：迅捷粮 / 卡涅利安只在「魔王还缺装备」时才买
+                if (equip_owned_id(state, "chess_item_3_04_e_a") > 0 &&
                     buy("chess_item_3_04_e_a", false, "迅捷作战粮凑第 2 件合精锐")) {
                     return true;
                 }
@@ -5738,10 +5734,9 @@ bool d_rules(const State& state) {
                     buy("chess_item_4_11_e_a", false, "可靠怀表凑第 2 件合精锐")) {
                     return true;
                 }
-                if (swift_ok && buy("chess_item_3_04_e_a", false, "魔王装备：迅捷作战粮")) {
-                    return true;
-                }
+                if (buy("chess_item_3_04_e_a", false, "魔王装备：迅捷作战粮")) return true;
                 if (buy("chess_item_4_11_e_a", false, "魔王装备：可靠怀表")) return true;
+                if (buy("chess_char_3_02_a", true, "卡涅利安产迅捷作战粮（魔王装备）")) return true;
             }
         }
     }
@@ -6695,7 +6690,7 @@ void draw(void*, const ArkFrameV1* frame) {
                     "chess_item_4_10_e_a,chess_item_4_10_e_b,chess_item_5_02_e_b"),
                "给所有精锐薇薇安娜");
 
-        button("7. 买 迅捷作战粮", make(Op::Buy, "chess_item_3_04_e_a"), "装备，直接买不用卖；迅捷 >= 230 才买");
+        button("7. 买 迅捷作战粮", make(Op::Buy, "chess_item_3_04_e_a"), "装备，直接买不用卖（魔王装备）");
         ImGui::SameLine();
         button("7. 买 卡涅利安（买完就卖）", buy_and_sell("chess_char_3_02_a"),
                "产出迅捷作战粮，然后立刻卖掉本体");

@@ -13,7 +13,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Version = '1.1.1'   # keep in sync with kVersion in src\autoreverse.cpp and CHANGELOG top
+$Version = '1.1.2'   # keep in sync with kVersion in src\autoreverse.cpp and CHANGELOG top
 
 if (-not $Zip) {
     $Zip = Join-Path $Root ("dist\AutoReverse-{0}-win-x64.zip" -f $Version)
